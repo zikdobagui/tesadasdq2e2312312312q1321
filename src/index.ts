@@ -24,15 +24,13 @@ async function bootstrap() {
     await bot.start({
       onStart: (botInfo) => {
         console.log(`Bot @${botInfo.username} conectado com sucesso!`);
+        if (repositories.getFakeAnnouncementsEnabled()) {
+          console.log("Iniciando sistema de anúncios automáticos...");
+          startFakeAnnouncements();
+        }
       },
     });
     console.log("Bot TerrorPay iniciado.");
-    
-    // inicia anúncios automáticos se estiver ativado
-    if (repositories.getFakeAnnouncementsEnabled()) {
-      console.log("Iniciando sistema de anúncios automáticos...");
-      startFakeAnnouncements();
-    }
   } catch (error) {
     console.error("Erro ao iniciar bot:", error);
     throw error;

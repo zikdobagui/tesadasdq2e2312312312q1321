@@ -2223,8 +2223,8 @@ async function handleTextMessage(ctx: AppContext, user: UserRecord, text: string
       ctx.session.flow = { name: "idle" };
 
       const chatId = getReferenceChatId();
-      if (!getReferenceAnnouncementsEnabled() || !chatId) {
-        await sendManagedReply(ctx, "<b>Canal não configurado</b>\n\nAtive os anúncios e configure o chat ID primeiro.", {
+      if (!chatId) {
+        await sendManagedReply(ctx, "<b>Canal não configurado</b>\n\nConfigure o chat ID de referências primeiro.", {
           parse_mode: "HTML",
           reply_markup: adminKeyboard(),
         });
@@ -3903,8 +3903,8 @@ let fakeAnnouncementTimer: NodeJS.Timeout | null = null;
 
 async function sendFakeAnnouncement(amount?: number): Promise<number> {
   const chatId = getReferenceChatId();
-  if (!getReferenceAnnouncementsEnabled() || !chatId) {
-    throw new Error("Ative os anúncios de referência e configure um chat válido primeiro.");
+  if (!chatId) {
+    throw new Error("Configure um chat de referência válido primeiro.");
   }
 
   const config = repositories.getFakeAnnouncementsConfig();

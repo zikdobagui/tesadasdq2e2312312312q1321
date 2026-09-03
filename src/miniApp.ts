@@ -1,6 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Express, Request } from "express";
 import { appConfig } from "./config";
+import { db } from "./db";
+import { persistLog } from "./logger";
 import { repositories } from "./repositories";
 import { terrorPayService } from "./services/terrorPayService";
 import type { PixKeyType, UserRecord } from "./types";
@@ -873,6 +875,14 @@ export function registerMiniAppRoutes(app: Express): void {
 
     try {
       const deposit = await terrorPayService.createDeposit(resolved.user, amount);
+      persistLog(db, "info", "miniapp.deposit.create", "Deposito criado pelo painel web", {
+        userId: resolved.user.id,
+        telegramId: resolved.user.telegramId,
+        amount: deposit.amount,
+        feeAmount: deposit.feeAmount,
+        netAmount: deposit.netAmount,
+        externalId: deposit.externalId,
+      });
       res.json({
         ok: true,
         externalId: deposit.externalId,
@@ -884,6 +894,12 @@ export function registerMiniAppRoutes(app: Express): void {
         qrCodeBase64: deposit.qrCodeBase64,
       });
     } catch (error) {
+      persistLog(db, "error", "miniapp.deposit.create", "Falha ao criar deposito pelo painel web", {
+        userId: resolved.user.id,
+        telegramId: resolved.user.telegramId,
+        amount,
+        error: error instanceof Error ? error.message : String(error),
+      });
       res.status(500).json({
         ok: false,
         message: error instanceof Error ? error.message : "Falha ao gerar PIX.",
@@ -931,6 +947,17 @@ export function registerMiniAppRoutes(app: Express): void {
         pixKeyType,
         feeMode,
       );
+      persistLog(db, "info", "miniapp.withdraw.create", "Saque solicitado pelo painel web", {
+        userId: user.id,
+        telegramId: user.telegramId,
+        amount: withdraw.amount,
+        feeAmount: withdraw.feeAmount,
+        totalDebit: withdraw.totalDebit,
+        externalId: withdraw.externalId,
+        status: withdraw.status,
+        pixKeyType,
+        feeMode,
+      });
       res.json({
         ok: true,
         ...withdraw,
@@ -938,6 +965,14 @@ export function registerMiniAppRoutes(app: Express): void {
         statusLabel: withdrawStatusLabel(withdraw.status),
       });
     } catch (error) {
+      persistLog(db, "error", "miniapp.withdraw.create", "Falha ao solicitar saque pelo painel web", {
+        userId: resolved.user.id,
+        telegramId: resolved.user.telegramId,
+        amount,
+        pixKeyType: pixKey ? detectPixKeyType(pixKey) : null,
+        feeMode,
+        error: error instanceof Error ? error.message : String(error),
+      });
       res.status(500).json({
         ok: false,
         message: error instanceof Error ? error.message : "Falha ao solicitar saque.",
