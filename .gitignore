@@ -1,0 +1,8 @@
+node_modules/
+build/
+dist/
+data/
+.npm/
+.env
+*.zip
+*.rar
