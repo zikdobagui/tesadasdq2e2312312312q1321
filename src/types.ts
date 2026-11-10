@@ -40,6 +40,7 @@ export interface BotSession {
     | { name: "withdraw_key" }
     | { name: "extract_search_payment_id" }
     | { name: "admin_global_fee" }
+    | { name: "admin_max_deposit" }
     | { name: "admin_withdraw_approval_threshold" }
     | { name: "admin_user_fee" }
     | { name: "admin_affiliate_percent" }

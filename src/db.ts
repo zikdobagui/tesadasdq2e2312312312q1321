@@ -162,6 +162,7 @@ db.prepare(`
 `).run("globalFeePercent", String(appConfig.DEFAULT_FEE_PERCENT));
 
 const defaultSettings = [
+  ["maxDepositAmount", "1500"],
   ["globalFeeMode", "percent"],
   ["globalFeeFixed", "0"],
   ["requireChannelJoin", "false"],

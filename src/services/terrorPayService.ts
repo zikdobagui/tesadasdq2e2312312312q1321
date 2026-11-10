@@ -254,6 +254,13 @@ export const terrorPayService = {
   },
 
   async createDeposit(user: UserRecord, amount: number) {
+    const maxAmount = repositories.getMaxDepositAmount();
+    if (!Number.isFinite(amount) || amount < 3) {
+      throw new Error("O valor mínimo para depósito é R$ 3,00.");
+    }
+    if (amount > maxAmount) {
+      throw new Error(`O valor máximo para depósito é ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(maxAmount)}.`);
+    }
     if (user.isBlocked) {
       throw new Error("Sua conta está bloqueada no momento. Fale com o suporte.");
     }

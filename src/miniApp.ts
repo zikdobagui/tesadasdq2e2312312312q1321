@@ -675,7 +675,7 @@ function miniAppHtml(): string {
       setWorkPanel(
         '<div class="panel-head"><h2>Novo depósito</h2><span class="muted">PIX</span></div>' +
         '<form class="work" id="depositForm">' +
-          '<div class="field"><label>Valor em reais</label><input class="input" name="amount" inputmode="decimal" placeholder="Ex.: 10.50" required></div>' +
+          '<div class="field"><label>Valor em reais</label><input class="input" name="amount" inputmode="decimal" placeholder="Ex.: 10.50" required><small>Máximo por depósito: ' + money.format(currentData.maxDepositAmount) + '</small></div>' +
           '<button class="submit" type="submit">Gerar PIX</button>' +
           '<div id="operationResult"></div>' +
         '</form>'
@@ -837,6 +837,7 @@ export function registerMiniAppRoutes(app: Express): void {
         termsAcceptedAt: user.termsAcceptedAt,
       },
       balance: summary.balance,
+      maxDepositAmount: repositories.getMaxDepositAmount(),
       summary: {
         feeDisplay: summary.feeDisplay,
         feeMode: summary.feeMode,

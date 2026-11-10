@@ -44,6 +44,8 @@ const adminKeyboard = () =>
     .text("💹 Taxa global", "admin:global_fee")
     .text("🎯 Taxa por usuário", "admin:user_fee")
     .row()
+    .text("💳 Limite depósito", "admin:max_deposit")
+    .row()
     .text("🛡️ Limite aprovação", "admin:withdraw_approval_threshold")
     .row()
     .text("🪪 Mistic CI", "admin:set_misticpay_client_id")
@@ -1763,6 +1765,7 @@ async function handleTextMessage(ctx: AppContext, user: UserRecord, text: string
             "<b>💳 Novo depósito</b>",
             "",
             "Digite o valor em reais.",
+        `Máximo por depósito · ${formatCurrency(repositories.getMaxDepositAmount())}`,
             "<i>Ex.: 3.50 ou 10</i>",
           ].join("\n"),
           { parse_mode: "HTML", reply_markup: depositKeyboard() },
@@ -1909,6 +1912,21 @@ async function handleTextMessage(ctx: AppContext, user: UserRecord, text: string
       }
       return;
     }
+    case "admin_max_deposit": {
+      if (user.role !== "admin") {
+        ctx.session.flow = { name: "idle" };
+        return;
+      }
+      const amount = parseMoneyInput(text);
+      if (amount === null || amount < 3 || amount > Number.MAX_SAFE_INTEGER / 100) {
+        await sendManagedReply(ctx, "Envie um limite válido a partir de R$ 3,00. Ex.: 1500", { reply_markup: adminKeyboard() });
+        return;
+      }
+      repositories.setMaxDepositAmount(amount);
+      ctx.session.flow = { name: "idle" };
+      await sendManagedReply(ctx, `✅ Limite máximo de depósito atualizado para ${formatCurrency(amount)}.`, { reply_markup: adminKeyboard() });
+      return;
+    }
     case "admin_global_fee": {
       if (user.role !== "admin") {
         ctx.session.flow = { name: "idle" };
@@ -1982,13 +2000,18 @@ async function handleTextMessage(ctx: AppContext, user: UserRecord, text: string
         ctx.session.flow = { name: "idle" };
         return;
       }
-      const [idText, modeText, valueText] = text.trim().split(/\s+/);
-      const targetId = Number(idText);
+      const [idText, modeText, valueText, extra] = text.trim().split(/\s+/);
       const mode = modeText?.toLowerCase();
-      const value = Number((valueText ?? "").replace(",", "."));
-      const targetUser = Number.isFinite(targetId) ? repositories.getUserByTelegramId(targetId) : null;
-      if (!targetUser || (mode !== "percent" && mode !== "fixed") || !Number.isFinite(value) || value < 0 || (mode === "percent" && value > 100)) {
-        await sendManagedReply(ctx, "<b>⚠️ Formato inválido</b>\n\nUse: <code>ID_TELEGRAM percent TAXA</code> ou <code>ID_TELEGRAM fixed VALOR</code>.", {
+      const value = valueText === undefined ? NaN : Number(valueText.replace(",", "."));
+      const targetUser = repositories.findUserForAdminLookup(idText ?? "");
+      if (targetUser && mode === "global" && valueText === undefined) {
+        repositories.setUserFeePercent(targetUser.id, null);
+        ctx.session.flow = { name: "idle" };
+        await sendManagedReply(ctx, "✅ Usuário voltou a usar a taxa global.", { reply_markup: adminKeyboard() });
+        return;
+      }
+      if (extra || !targetUser || (mode !== "percent" && mode !== "fixed") || !Number.isFinite(value) || value < 0 || (mode === "percent" && value > 100)) {
+        await sendManagedReply(ctx, "<b>⚠️ Formato inválido</b>\n\nUse: <code>ID_OU_@USUARIO percent TAXA</code>, <code>ID_OU_@USUARIO fixed VALOR</code> ou <code>ID_OU_@USUARIO global</code>.", {
           parse_mode: "HTML",
           reply_markup: adminKeyboard(),
         });
@@ -2000,7 +2023,7 @@ async function handleTextMessage(ctx: AppContext, user: UserRecord, text: string
         repositories.setUserFeePercent(targetUser.id, value);
       }
       ctx.session.flow = { name: "idle" };
-      await sendManagedReply(ctx, `<b>✅ Taxa personalizada</b>\n\nUsuário <code>${targetId}</code> → <b>${mode === "fixed" ? formatCurrency(value) + " fixa" : value + "%"}</b>.`, {
+      await sendManagedReply(ctx, `<b>✅ Taxa personalizada</b>\n\nUsuário <code>${targetUser.telegramId}</code> → <b>${mode === "fixed" ? formatCurrency(value) + " fixa" : value + "%"}</b>.`, {
         parse_mode: "HTML",
         reply_markup: adminKeyboard(),
       });
@@ -2603,6 +2626,7 @@ bot.callbackQuery(/^menu:/, async (ctx) => {
         "<b>💳 Novo depósito</b>",
         "",
         "Digite o valor em reais.",
+        `Máximo por depósito · ${formatCurrency(repositories.getMaxDepositAmount())}`,
         "<i>Ex.: 3.50 ou 10</i>",
       ].join("\n"),
       { parse_mode: "HTML", reply_markup: depositKeyboard() },
@@ -3468,6 +3492,12 @@ bot.callbackQuery(/^admin:/, async (ctx) => {
     return;
   }
 
+  if (action === "max_deposit") {
+    ctx.session.flow = { name: "admin_max_deposit" };
+    await sendManagedReply(ctx, `💳 Limite máximo de depósito: ${formatCurrency(repositories.getMaxDepositAmount())}\n\nEnvie o novo limite em reais. Ex.: 1500`, { reply_markup: adminKeyboard() });
+    return;
+  }
+
   if (action === "global_fee") {
     ctx.session.flow = { name: "admin_global_fee" };
     const mode = repositories.getGlobalFeeMode();
@@ -3502,7 +3532,7 @@ bot.callbackQuery(/^admin:/, async (ctx) => {
 
   if (action === "user_fee") {
     ctx.session.flow = { name: "admin_user_fee" };
-    await sendManagedReply(ctx, "<b>🎯 Taxa por usuário</b>\n\nFormato:\n<code>ID_TELEGRAM percent TAXA</code>\n<code>ID_TELEGRAM fixed VALOR</code>\n\n<i>Ex.: 7362058155 fixed 0.5</i>", {
+    await sendManagedReply(ctx, "<b>🎯 Taxa por usuário</b>\n\nFormato:\n<code>ID_OU_@USUARIO percent TAXA</code>\n<code>ID_OU_@USUARIO fixed VALOR</code>\n<code>ID_OU_@USUARIO global</code>\n\n<i>Ex.: 7362058155 fixed 0.5</i>", {
       parse_mode: "HTML",
       reply_markup: adminKeyboard(),
     });
@@ -3785,6 +3815,7 @@ bot.on("message:web_app_data", async (ctx) => {
         "<b>💳 Novo depósito</b>",
         "",
         "Digite o valor em reais.",
+        `Máximo por depósito · ${formatCurrency(repositories.getMaxDepositAmount())}`,
         "<i>Ex.: 3.50 ou 10</i>",
       ].join("\n"),
       { parse_mode: "HTML", reply_markup: depositKeyboard() },

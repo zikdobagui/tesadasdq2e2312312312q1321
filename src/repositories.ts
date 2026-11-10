@@ -121,6 +121,18 @@ export const repositories = {
     `).run(now, now, userId);
   },
 
+  getMaxDepositAmount(): number {
+    const value = Number(this.getSetting("maxDepositAmount") ?? 1500);
+    return Number.isFinite(value) && value >= 3 ? value : 1500;
+  },
+
+  setMaxDepositAmount(value: number): void {
+    if (!Number.isFinite(value) || value < 3 || value > Number.MAX_SAFE_INTEGER / 100) {
+      throw new Error("Informe um limite de depósito válido, a partir de R$ 3,00.");
+    }
+    this.setSetting("maxDepositAmount", String(roundCurrency(value)));
+  },
+
   getGlobalFeePercent(): number {
     const row = db.prepare("SELECT value FROM settings WHERE key = 'globalFeePercent'").get() as
       | { value: string }
