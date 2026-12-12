@@ -1,4 +1,6 @@
-﻿import { Bot, InlineKeyboard, InputFile, session, type Context, type SessionFlavor } from "grammy";
+﻿import { randomUUID } from "node:crypto";
+import { installPremiumEmoji } from "./premiumEmoji";
+import { Bot, InlineKeyboard, InputFile, session, type Context, type SessionFlavor } from "grammy";
 import { appConfig } from "./config";
 import { db } from "./db";
 import { formatCurrency, formatDate, parseMoneyInput } from "./format";
@@ -11,22 +13,22 @@ type AppContext = Context & SessionFlavor<BotSession>;
 
 const mainKeyboard = () =>
   new InlineKeyboard()
-    .webApp("Mini App", `${appConfig.BASE_URL}/app`)
+    .webApp("📱 Mini App", `${appConfig.BASE_URL}/app`)
     .primary()
     .row()
-    .text("Depositar", "menu:deposit")
+    .text("💳 Depositar", "menu:deposit")
     .success()
-    .text("Sacar", "menu:withdraw")
+    .text("💸 Sacar", "menu:withdraw")
     .danger()
     .row()
-    .text("Extrato", "menu:balance")
-    .text("Taxas", "menu:fees")
+    .text("📋 Extrato", "menu:balance")
+    .text("💹 Taxas", "menu:fees")
     .row()
-    .text("Afiliados", "menu:affiliates")
-    .text("API", "menu:docs")
+    .text("🤝 Afiliados", "menu:affiliates")
+    .text("⚙️ API", "menu:docs")
     .row()
-    .text("Comandos", "menu:commands")
-    .text("Suporte", "menu:support");
+    .text("📖 Comandos", "menu:commands")
+    .text("💬 Suporte", "menu:support");
 
 const adminKeyboard = () =>
   new InlineKeyboard()
@@ -36,7 +38,8 @@ const adminKeyboard = () =>
     .text("📋 Logs", "admin:logs")
     .text("⏳ Saques pendentes", "admin:withdraw_approvals")
     .row()
-    .text("📨 Aviso geral", "admin:broadcast")
+    .text("📨 Broadcast", "admin:broadcast")
+    .text("✨ Emojis animados", "admin:emoji_setup")
     .row()
     .text("💰 Saldo gate", "admin:gate_stats")
     .text("🏆 Ranking", "admin:ranking_balance")
@@ -304,7 +307,10 @@ function initialSession(): BotSession {
 }
 
 export const bot = new Bot<AppContext>(appConfig.BOT_TOKEN);
+installPremiumEmoji(bot);
 bot.use(session({ initial: initialSession }));
+let broadcastRunning = false;
+let broadcastCancelled = false;
 
 function ensureUser(ctx: AppContext): UserRecord {
   const tgUser = ctx.from;
@@ -2331,68 +2337,14 @@ async function handleTextMessage(ctx: AppContext, user: UserRecord, text: string
       return;
     }
     case "admin_broadcast_message": {
-      if (user.role !== "admin") {
-        ctx.session.flow = { name: "idle" };
-        return;
-      }
-
-      const messageText = text.trim();
-      if (!messageText) {
-        await sendManagedReply(ctx, "<b>⚠️ Mensagem inválida</b>\n\nEnvie o texto do aviso.", {
-          parse_mode: "HTML",
-          reply_markup: adminKeyboard(),
-        });
-        return;
-      }
-
+      if (user.role !== "admin") return;
+      const token = randomUUID();
+      ctx.session.broadcastDraft = { text, entities: ctx.message?.entities, token };
       ctx.session.flow = { name: "idle" };
-      const clients = repositories.listClientUsers();
-      let sent = 0;
-      let failed = 0;
-
-      for (const client of clients) {
-        try {
-          await bot.api.sendMessage(
-            client.telegramId,
-            [
-              "<b>📨 Aviso da administração</b>",
-              "",
-              escapeHtml(messageText),
-            ].join("\n"),
-            { parse_mode: "HTML" },
-          );
-          sent++;
-        } catch (error) {
-          failed++;
-          persistLog(db, "warn", "admin.broadcast", "Falha ao enviar aviso para cliente", {
-            adminId: user.id,
-            targetTelegramId: client.telegramId,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        }
-      }
-
-      persistLog(db, "info", "admin.broadcast", "Aviso geral enviado", {
-        adminId: user.id,
-        totalClients: clients.length,
-        sent,
-        failed,
+      await bot.api.sendMessage(ctx.chat!.id, text, { entities: ctx.message?.entities });
+      await sendManagedReply(ctx, `Prévia acima. Enviar para ${repositories.listClientUsers().filter(u => !u.isBlocked).length} clientes ativos?`, {
+        reply_markup: new InlineKeyboard().text("Confirmar envio", `admin:broadcast_send:${token}`).row().text("Cancelar", "admin:broadcast_cancel"),
       });
-
-      await sendManagedReply(
-        ctx,
-        [
-          "<b>✅ Aviso enviado</b>",
-          "",
-          `Clientes encontrados · ${clients.length}`,
-          `Enviados · ${sent}`,
-          `Falhas · ${failed}`,
-        ].join("\n"),
-        {
-          parse_mode: "HTML",
-          reply_markup: adminKeyboard(),
-        },
-      );
       return;
     }
     case "admin_user_lookup": {
@@ -3166,6 +3118,76 @@ bot.callbackQuery(/^admin:/, async (ctx) => {
   const parts = ctx.callbackQuery.data.split(":");
   const action = parts[1];
 
+  if (action === "emoji_setup") {
+    if (repositories.getSetting("premiumEmoji")) {
+      repositories.setSetting("premiumEmoji", "");
+      await sendManagedReply(ctx, "Emojis animados desativados.", { reply_markup: adminKeyboard() });
+      return;
+    }
+    try {
+      const stickers = (await bot.api.getForumTopicIconStickers()).filter(s => s.is_animated || s.is_video);
+      const icons = stickers.filter(s => s.custom_emoji_id).map(s => ({ emoji: s.emoji || "✨", id: s.custom_emoji_id! }));
+      if (!icons.length) throw new Error("Telegram não retornou ícones animados.");
+      repositories.setSetting("premiumEmoji", JSON.stringify(icons));
+      await sendManagedReply(ctx, "✨ Emojis animados ativados nas mensagens e botões. Ícones sem equivalente usarão o ícone animado padrão.", { reply_markup: adminKeyboard() });
+    } catch (error) {
+      repositories.setSetting("premiumEmoji", "");
+      await sendManagedReply(ctx, `Falha ao ativar emojis: ${formatUserErrorMessage(error)}`, { reply_markup: adminKeyboard() });
+    }
+    return;
+  }
+  if (action === "broadcast_cancel") {
+    ctx.session.broadcastDraft = undefined;
+    ctx.session.flow = { name: "idle" };
+    broadcastCancelled = true;
+    await sendManagedReply(ctx, "Broadcast cancelado. Mensagens já entregues permanecem enviadas.", { reply_markup: adminKeyboard() });
+    return;
+  }
+  if (action === "broadcast_send") {
+    const draft = ctx.session.broadcastDraft;
+    if (!draft || draft.token !== parts[2]) {
+      await sendManagedReply(ctx, "Prévia expirada. Crie um novo broadcast.", { reply_markup: adminKeyboard() });
+      return;
+    }
+    if (broadcastRunning) {
+      await sendManagedReply(ctx, "Já existe um broadcast em andamento.");
+      return;
+    }
+    broadcastRunning = true;
+    broadcastCancelled = false;
+    ctx.session.broadcastDraft = undefined;
+    let sent = 0, failed = 0;
+    const clients = repositories.listClientUsers().filter(u => !u.isBlocked);
+    try {
+      await sendManagedReply(ctx, `Broadcast iniciado: ${clients.length} destinatários.`, { reply_markup: new InlineKeyboard().text("Parar envio", "admin:broadcast_cancel") });
+      for (const client of clients) {
+        if (broadcastCancelled) break;
+        try {
+          for (let attempt = 0; ; attempt++) {
+            try {
+              await bot.api.sendMessage(client.telegramId, draft.text, { entities: draft.entities });
+              sent++;
+              break;
+            } catch (error) {
+              const retry = (error as { parameters?: { retry_after?: number } }).parameters?.retry_after;
+              if (!retry || attempt >= 2) throw error;
+              await new Promise(resolve => setTimeout(resolve, retry * 1000));
+              if (broadcastCancelled) break;
+            }
+          }
+        } catch (error) {
+          failed++;
+          persistLog(db, "warn", "admin.broadcast", "Falha no broadcast", { targetTelegramId: client.telegramId, error: String(error) });
+        }
+        await new Promise(resolve => setTimeout(resolve, 60));
+      }
+      await sendManagedReply(ctx, `Broadcast ${broadcastCancelled ? "interrompido" : "concluído"}.\nEnviados: ${sent}\nFalhas: ${failed}\nNão enviados: ${clients.length - sent - failed}`, { reply_markup: adminKeyboard() });
+      persistLog(db, "info", "admin.broadcast", "Broadcast finalizado", { adminId: user.id, sent, failed, cancelled: broadcastCancelled });
+    } finally {
+      broadcastRunning = false;
+    }
+    return;
+  }
   if (action === "main_menu") {
     await sendMainMenu(ctx, user);
     return;
@@ -3427,7 +3449,7 @@ bot.callbackQuery(/^admin:/, async (ctx) => {
         "",
         `Clientes cadastrados · ${totalClients}`,
         "",
-        "Envie a mensagem que será disparada para todos os clientes cadastrados.",
+        "Envie o texto com formatação e emojis. Você verá uma prévia antes de confirmar.",
       ].join("\n"),
       {
         parse_mode: "HTML",

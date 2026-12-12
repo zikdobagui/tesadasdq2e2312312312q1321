@@ -59,6 +59,7 @@ export interface BotSession {
     | { name: "admin_user_lookup" }
     | { name: "admin_user_balance_adjust"; targetUserId: number }
     | { name: "withdraw_save_key_alias" };
+  broadcastDraft?: { text: string; entities?: import("grammy/types").MessageEntity[]; token: string };
   pendingWithdraw?: {
     amount: number;
     pixKey: string;
