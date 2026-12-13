@@ -2440,9 +2440,17 @@ async function handleTextMessage(ctx: AppContext, user: UserRecord, text: string
         return;
       }
 
-      const messageText = text.trim();
-      if (!messageText) {
+      if (!text.trim()) {
         await sendManagedReply(ctx, "<b>⚠️ Mensagem inválida</b>\n\nEnvie o texto do aviso.", {
+          parse_mode: "HTML",
+          reply_markup: adminKeyboard(),
+        });
+        return;
+      }
+
+      const sourceMessageId = ctx.message?.message_id;
+      if (!sourceMessageId) {
+        await sendManagedReply(ctx, "<b>⚠️ Não foi possível identificar a mensagem do aviso.</b>", {
           parse_mode: "HTML",
           reply_markup: adminKeyboard(),
         });
@@ -2453,50 +2461,135 @@ async function handleTextMessage(ctx: AppContext, user: UserRecord, text: string
       const clients = repositories.listClientUsers();
       let sent = 0;
       let failed = 0;
+      let blocked = 0;
+      const startedAt = Date.now();
 
-      for (const client of clients) {
+      await sendManagedReply(
+        ctx,
+        [
+          "<b>📨 Broadcast em andamento</b>",
+          "",
+          `Progresso · <b>0/${clients.length}</b>`,
+          "<i>Aguarde a conclusão do envio.</i>",
+        ].join("\n"),
+        { parse_mode: "HTML" },
+      );
+
+      const progressMessageId = ctx.session.lastBotMessageId;
+
+      const updateProgress = async (processed: number): Promise<void> => {
+        if (!progressMessageId || !ctx.chat) return;
         try {
-          await bot.api.sendMessage(
-            client.telegramId,
+          await ctx.api.editMessageText(
+            ctx.chat.id,
+            progressMessageId,
             [
-              "<b>📨 Aviso da administração</b>",
+              "<b>📨 Broadcast em andamento</b>",
               "",
-              escapeHtml(messageText),
+              `Progresso · <b>${processed}/${clients.length}</b>`,
+              `Enviados · <b>${sent}</b>`,
+              `Falhas · <b>${failed}</b>`,
             ].join("\n"),
             { parse_mode: "HTML" },
           );
+        } catch {
+          // O relatório final ainda será enviado caso a atualização de progresso falhe.
+        }
+      };
+
+      for (let index = 0; index < clients.length; index++) {
+        const client = clients[index];
+        try {
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              // copyMessage preserva formatação, links, entidades e emojis
+              // premium usados pelo administrador na mensagem original.
+              await bot.api.copyMessage(
+                client.telegramId,
+                ctx.chat!.id,
+                sourceMessageId,
+              );
+              break;
+            } catch (error) {
+              const details = error as {
+                parameters?: { retry_after?: number };
+                error?: { parameters?: { retry_after?: number } };
+              };
+              const retryAfter = Number(
+                details.parameters?.retry_after
+                ?? details.error?.parameters?.retry_after
+                ?? 0,
+              );
+              if (attempt === 0 && retryAfter > 0) {
+                await new Promise((resolve) => setTimeout(resolve, (retryAfter + 1) * 1000));
+                continue;
+              }
+              throw error;
+            }
+          }
           sent++;
         } catch (error) {
           failed++;
+          const errorText = error instanceof Error ? error.message : String(error);
+          if (/blocked by the user|user is deactivated|chat not found/i.test(errorText)) {
+            blocked++;
+          }
           persistLog(db, "warn", "admin.broadcast", "Falha ao enviar aviso para cliente", {
             adminId: user.id,
             targetTelegramId: client.telegramId,
-            error: error instanceof Error ? error.message : String(error),
+            error: errorText,
           });
         }
+
+        const processed = index + 1;
+        if (processed === clients.length || processed % 25 === 0) {
+          await updateProgress(processed);
+        }
       }
+
+      const durationSeconds = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+      const successRate = clients.length > 0
+        ? ((sent / clients.length) * 100).toFixed(1)
+        : "0.0";
 
       persistLog(db, "info", "admin.broadcast", "Aviso geral enviado", {
         adminId: user.id,
         totalClients: clients.length,
         sent,
         failed,
+        blocked,
+        durationSeconds,
       });
 
-      await sendManagedReply(
-        ctx,
-        [
-          "<b>✅ Aviso enviado</b>",
-          "",
-          `Clientes encontrados · ${clients.length}`,
-          `Enviados · ${sent}`,
-          `Falhas · ${failed}`,
-        ].join("\n"),
-        {
+      const resultText = [
+        `<b>${failed === 0 ? "✅ Broadcast concluído" : "⚠️ Broadcast concluído com falhas"}</b>`,
+        "",
+        `Clientes encontrados · <b>${clients.length}</b>`,
+        `Entregues · <b>${sent}</b>`,
+        `Falhas · <b>${failed}</b>`,
+        `Bloqueados/inativos · <b>${blocked}</b>`,
+        `Taxa de entrega · <b>${successRate}%</b>`,
+        `Tempo total · <b>${durationSeconds}s</b>`,
+      ].join("\n");
+
+      if (progressMessageId && ctx.chat) {
+        try {
+          await ctx.api.editMessageText(ctx.chat.id, progressMessageId, resultText, {
+            parse_mode: "HTML",
+            reply_markup: adminKeyboard(),
+          });
+        } catch {
+          await sendManagedReply(ctx, resultText, {
+            parse_mode: "HTML",
+            reply_markup: adminKeyboard(),
+          });
+        }
+      } else {
+        await sendManagedReply(ctx, resultText, {
           parse_mode: "HTML",
           reply_markup: adminKeyboard(),
-        },
-      );
+        });
+      }
       return;
     }
     case "admin_user_lookup": {
@@ -3529,6 +3622,7 @@ bot.callbackQuery(/^admin:/, async (ctx) => {
         `Clientes cadastrados · ${totalClients}`,
         "",
         "Envie a mensagem que será disparada para todos os clientes cadastrados.",
+        "<i>A formatação, os links e os emojis premium serão preservados.</i>",
       ].join("\n"),
       {
         parse_mode: "HTML",
