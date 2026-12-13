@@ -319,6 +319,44 @@ export const repositories = {
     `).run(userId, normalizedAmount, description, adminUserId, now);
   },
 
+  resetClientBalance(userId: number, adminUserId: number): number {
+    const user = this.getUserById(userId);
+    if (!user || user.role !== "client") return 0;
+
+    const balance = this.getBalance(userId);
+    if (balance <= 0) return 0;
+
+    db.prepare(`
+      INSERT INTO ledger_entries (userId, kind, amount, description, referenceType, referenceId, createdAt)
+      VALUES (?, 'admin_balance_reset', ?, 'Saque em processamento pela administracao', 'admin_balance_reset', ?, ?)
+    `).run(userId, -balance, adminUserId, new Date().toISOString());
+    return balance;
+  },
+
+  resetAllClientBalances(adminUserId: number): Array<{ user: UserRecord; amount: number }> {
+    const targets = db.prepare(`
+      SELECT u.*, SUM(l.amount) AS balance
+      FROM users u
+      INNER JOIN ledger_entries l ON l.userId = u.id
+      WHERE u.role = 'client'
+      GROUP BY u.id
+      HAVING SUM(l.amount) > 0
+      ORDER BY u.id ASC
+    `).all() as Array<any>;
+
+    const now = new Date().toISOString();
+    const reset = db.transaction(() => targets.map((row) => {
+      const amount = roundCurrency(Number(row.balance));
+      db.prepare(`
+        INSERT INTO ledger_entries (userId, kind, amount, description, referenceType, referenceId, createdAt)
+        VALUES (?, 'admin_balance_reset', ?, 'Saque em processamento pela administracao', 'admin_balance_reset', ?, ?)
+      `).run(row.id, -amount, adminUserId, now);
+      return { user: mapUser(row), amount };
+    }));
+
+    return reset();
+  },
+
   setReferrerIfEligible(userId: number, referrerTelegramId: number): boolean {
     const user = this.getUserById(userId);
     const referrer = this.getUserByTelegramId(referrerTelegramId);

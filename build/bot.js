@@ -51,7 +51,9 @@ function adminSectionKeyboard(section) {
             .text("👥 Listar usuários", "admin:users")
             .text("🔎 Buscar usuário", "admin:user_lookup")
             .row()
-            .text("🏆 Ranking saldo", "admin:ranking_balance");
+            .text("🏆 Ranking saldo", "admin:ranking_balance")
+            .row()
+            .text("🧹 Zerar todos os saldos", "admin:reset_all_balances");
     }
     else if (section === "finance") {
         keyboard
@@ -108,7 +110,9 @@ function adminSectionKeyboard(section) {
         keyboard
             .text("📋 Logs", "admin:logs")
             .row()
-            .text("📨 Aviso geral", "admin:broadcast");
+            .text("📨 Aviso geral", "admin:broadcast")
+            .row()
+            .text("🧑‍💻 Alterar suporte", "admin:set_admin_username");
     }
     return keyboard.row().text("⬅️ Voltar categorias", "admin:main_menu");
 }
@@ -174,8 +178,24 @@ function adminUserDetailKeyboard(targetUserId, isBlocked, balanceBlocked) {
         .row()
         .text("💰 Ajustar saldo", `admin:user:adjust_balance:${targetUserId}`)
         .row()
+        .text("🧹 Zerar saldo", `admin:user:reset_balance:${targetUserId}`)
+        .row()
         .text("🔄 Atualizar", `admin:user:view:${targetUserId}`)
         .text("⬅️ Voltar ao admin", "admin:main_menu");
+}
+function confirmResetUserBalanceKeyboard(targetUserId) {
+    return new grammy_1.InlineKeyboard()
+        .text("✅ Confirmar zeragem", `admin:user:reset_balance_confirm:${targetUserId}`)
+        .danger()
+        .row()
+        .text("⬅️ Cancelar", `admin:user:view:${targetUserId}`);
+}
+function confirmResetAllBalancesKeyboard() {
+    return new grammy_1.InlineKeyboard()
+        .text("✅ Confirmar todos", "admin:reset_all_balances_confirm")
+        .danger()
+        .row()
+        .text("⬅️ Cancelar", "admin:section:users");
 }
 function hasValidProviderTransactionId(value) {
     if (value === null || value === undefined) {
@@ -2830,6 +2850,57 @@ exports.bot.callbackQuery(/^admin:/, async (ctx) => {
         });
         return;
     }
+    if (action === "reset_all_balances") {
+        const clientsWithBalance = repositories_1.repositories.listClientUsers()
+            .filter((client) => repositories_1.repositories.getBalance(client.id) > 0);
+        const total = clientsWithBalance.reduce((sum, client) => sum + repositories_1.repositories.getBalance(client.id), 0);
+        await sendManagedReply(ctx, [
+            "<b>⚠️ Confirmar zeragem geral</b>",
+            "",
+            `Clientes afetados · <b>${clientsWithBalance.length}</b>`,
+            `Saldo total removido · <b>${(0, format_1.formatCurrency)(total)}</b>`,
+            "",
+            "Cada cliente receberá uma mensagem informando que o saque está sendo processado.",
+            "<b>Esta operação não pode ser desfeita automaticamente.</b>",
+        ].join("\n"), { parse_mode: "HTML", reply_markup: confirmResetAllBalancesKeyboard() });
+        return;
+    }
+    if (action === "reset_all_balances_confirm") {
+        const resetItems = repositories_1.repositories.resetAllClientBalances(user.id);
+        let notified = 0;
+        let notificationFailures = 0;
+        for (const item of resetItems) {
+            try {
+                await exports.bot.api.sendMessage(item.user.telegramId, [
+                    "<b>⏳ Saque em processamento</b>",
+                    "",
+                    `Valor · <b>${(0, format_1.formatCurrency)(item.amount)}</b>`,
+                    "Seu saldo foi reservado e o saque está sendo processado.",
+                ].join("\n"), { parse_mode: "HTML" });
+                notified++;
+            }
+            catch {
+                notificationFailures++;
+            }
+        }
+        const totalReset = resetItems.reduce((sum, item) => sum + item.amount, 0);
+        (0, logger_1.persistLog)(db_1.db, "warn", "admin.balance_reset_all", "Saldos de clientes zerados", {
+            adminId: user.id,
+            clients: resetItems.length,
+            totalReset,
+            notified,
+            notificationFailures,
+        });
+        await sendManagedReply(ctx, [
+            "<b>✅ Saldos zerados</b>",
+            "",
+            `Clientes afetados · <b>${resetItems.length}</b>`,
+            `Total removido · <b>${(0, format_1.formatCurrency)(totalReset)}</b>`,
+            `Notificações enviadas · <b>${notified}</b>`,
+            `Falhas de notificação · <b>${notificationFailures}</b>`,
+        ].join("\n"), { parse_mode: "HTML", reply_markup: adminSectionKeyboard("users") });
+        return;
+    }
     if (action === "withdraw_approvals") {
         await sendAdminPendingWithdrawsList(ctx);
         return;
@@ -2882,6 +2953,55 @@ exports.bot.callbackQuery(/^admin:/, async (ctx) => {
                 "<code>-5.50 motivo</code>",
                 "",
                 "Use valor positivo para adicionar e negativo para remover.",
+            ].join("\n"), {
+                parse_mode: "HTML",
+                reply_markup: adminUserDetailKeyboard(targetUserId, targetUser.isBlocked, targetUser.balanceBlocked),
+            });
+            return;
+        }
+        if (subAction === "reset_balance") {
+            const balance = repositories_1.repositories.getBalance(targetUserId);
+            await sendManagedReply(ctx, [
+                "<b>⚠️ Confirmar zeragem do saldo</b>",
+                "",
+                `Cliente · ${buildUserAdminLabel(targetUser)}`,
+                `Saldo removido · <b>${(0, format_1.formatCurrency)(balance)}</b>`,
+                "",
+                "O cliente receberá uma mensagem informando que o saque está sendo processado.",
+            ].join("\n"), { parse_mode: "HTML", reply_markup: confirmResetUserBalanceKeyboard(targetUserId) });
+            return;
+        }
+        if (subAction === "reset_balance_confirm") {
+            const amount = repositories_1.repositories.resetClientBalance(targetUserId, user.id);
+            let notified = false;
+            if (amount > 0) {
+                try {
+                    await exports.bot.api.sendMessage(targetUser.telegramId, [
+                        "<b>⏳ Saque em processamento</b>",
+                        "",
+                        `Valor · <b>${(0, format_1.formatCurrency)(amount)}</b>`,
+                        "Seu saldo foi reservado e o saque está sendo processado.",
+                    ].join("\n"), { parse_mode: "HTML" });
+                    notified = true;
+                }
+                catch {
+                    notified = false;
+                }
+            }
+            (0, logger_1.persistLog)(db_1.db, "warn", "admin.balance_reset", "Saldo de cliente zerado", {
+                adminId: user.id,
+                targetUserId,
+                amount,
+                notified,
+            });
+            await sendManagedReply(ctx, [
+                `<b>${amount > 0 ? "✅ Saldo zerado" : "⚠️ Saldo já estava zerado"}</b>`,
+                "",
+                `Cliente · ${buildUserAdminLabel(targetUser)}`,
+                `Valor removido · <b>${(0, format_1.formatCurrency)(amount)}</b>`,
+                amount > 0
+                    ? `Notificação · <b>${notified ? "enviada" : "falhou"}</b>`
+                    : "Nenhuma alteração foi necessária.",
             ].join("\n"), {
                 parse_mode: "HTML",
                 reply_markup: adminUserDetailKeyboard(targetUserId, targetUser.isBlocked, targetUser.balanceBlocked),
@@ -3016,8 +3136,8 @@ exports.bot.callbackQuery(/^admin:/, async (ctx) => {
             "",
             `Clientes cadastrados · ${totalClients}`,
             "",
-            "Envie a mensagem que será disparada para todos os clientes cadastrados.",
-            "<i>A formatação, os links e os emojis premium serão preservados.</i>",
+            "Envie um texto ou uma imagem com legenda para todos os clientes cadastrados.",
+            "<i>A imagem, a formatação, os links e os emojis premium serão preservados.</i>",
         ].join("\n"), {
             parse_mode: "HTML",
             reply_markup: adminKeyboard(),
@@ -3345,6 +3465,30 @@ exports.bot.on("message:web_app_data", async (ctx) => {
         return;
     }
     await sendMainMenu(ctx, user);
+});
+exports.bot.on("message:photo", async (ctx) => {
+    const user = ensureUser(ctx);
+    if (user.role !== "admin" || ctx.session.flow.name !== "admin_broadcast_message") {
+        return;
+    }
+    try {
+        await handleTextMessage(ctx, user, ctx.message.caption?.trim() || "Imagem do broadcast");
+    }
+    catch (error) {
+        (0, logger_1.persistLog)(db_1.db, "error", "bot.broadcast_photo", "Falha ao processar imagem do broadcast", {
+            error: error instanceof Error ? error.message : String(error),
+            telegramId: user.telegramId,
+        });
+        await notifyAdminsError("bot.broadcast_photo", error, user);
+        ctx.session.flow = { name: "idle" };
+        await sendManagedReply(ctx, buildErrorMessage("Erro no broadcast", error), {
+            parse_mode: "HTML",
+            reply_markup: adminKeyboard(),
+        });
+    }
+    finally {
+        await deleteUserMessage(ctx);
+    }
 });
 exports.bot.on("message:text", async (ctx) => {
     const user = ensureUser(ctx);
