@@ -53,6 +53,26 @@ npm run dev
   - `Saque`
   - `Pix para receber`
 
+## Acesso web sem Telegram
+
+O painel em `BASE_URL/app` também abre em qualquer navegador. Fora do Telegram ele pede:
+
+- **ID do usuário** (o ID do Telegram da conta)
+- **Senha web**
+
+Como definir a senha:
+
+- Cliente (ainda com Telegram): `/senhaweb SUA_SENHA` no bot. A mensagem é apagada na hora. `/senhaweb remover` desativa o acesso.
+- Admin (para clientes que não usam mais o Telegram): `/senhaweb_admin ID_TELEGRAM SENHA` ou `/senhaweb_admin ID_TELEGRAM remover`.
+
+Detalhes de segurança:
+
+- Senha salva com `scrypt` (nunca em texto puro), mínimo de 6 caracteres
+- `POST /app/api/login` retorna uma sessão assinada válida por 7 dias, enviada como `Authorization: web <token>`
+- Trocar ou remover a senha encerra todas as sessões abertas
+- 5 tentativas erradas por ID ou IP bloqueiam o login por 15 minutos
+- Contas bloqueadas não conseguem entrar
+
 ## Fluxo do admin
 
 - Adicione o Telegram ID em `ADMIN_IDS`

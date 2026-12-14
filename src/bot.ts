@@ -7,6 +7,7 @@ import { persistLog } from "./logger";
 import { premiumEmojiTransformer } from "./premiumEmojis";
 import { repositories } from "./repositories";
 import { terrorPayService } from "./services/terrorPayService";
+import { hashWebPassword, validateWebPassword } from "./webAuth";
 import type { BotSession, PixKeyType, UserRecord, WithdrawFeeMode } from "./types";
 
 type AppContext = Context & SessionFlavor<BotSession>;
@@ -2808,6 +2809,104 @@ bot.command("admin", async (ctx) => {
   }
   await sendAdminPanel(ctx);
   await deleteUserMessage(ctx);
+});
+
+bot.command("senhaweb", async (ctx) => {
+  const user = ensureUser(ctx);
+  // A mensagem com a senha é apagada logo para não ficar no histórico do chat.
+  await deleteUserMessage(ctx);
+  if (!(await enforceClientAccess(ctx, user))) {
+    return;
+  }
+
+  const password = String(ctx.match ?? "").trim();
+  if (!password) {
+    await sendManagedReply(
+      ctx,
+      "<b>🔐 Acesso pelo navegador</b>\n\n" +
+        "Defina uma senha para entrar no painel web sem o Telegram:\n" +
+        "<code>/senhaweb SUA_SENHA</code>\n\n" +
+        `Login: <code>${user.telegramId}</code> (seu ID) + a senha definida.\n` +
+        `Endereço: ${appConfig.BASE_URL}/app\n\n` +
+        "Para remover o acesso web: <code>/senhaweb remover</code>",
+      { parse_mode: "HTML" },
+    );
+    return;
+  }
+
+  if (password.toLowerCase() === "remover") {
+    repositories.setWebPasswordHash(user.id, null);
+    persistLog(db, "info", "bot.web_password", "Cliente removeu senha web", { telegramId: user.telegramId });
+    await sendManagedReply(ctx, "<b>🔐 Acesso web removido</b>\n\nSessões abertas no navegador foram encerradas.", {
+      parse_mode: "HTML",
+    });
+    return;
+  }
+
+  const error = validateWebPassword(password);
+  if (error) {
+    await sendManagedReply(ctx, `<b>⚠️ Senha inválida</b>\n\n${error}`, { parse_mode: "HTML" });
+    return;
+  }
+
+  repositories.setWebPasswordHash(user.id, hashWebPassword(password));
+  persistLog(db, "info", "bot.web_password", "Cliente definiu senha web", { telegramId: user.telegramId });
+  await sendManagedReply(
+    ctx,
+    "<b>✅ Senha web definida</b>\n\n" +
+      `Acesse ${appConfig.BASE_URL}/app em qualquer navegador e entre com:\n` +
+      `• ID: <code>${user.telegramId}</code>\n` +
+      "• Senha: a que você acabou de enviar\n\n" +
+      "Sua mensagem com a senha foi apagada deste chat.",
+    { parse_mode: "HTML" },
+  );
+});
+
+bot.command("senhaweb_admin", async (ctx) => {
+  const admin = ensureUser(ctx);
+  await deleteUserMessage(ctx);
+  if (admin.role !== "admin") {
+    await sendManagedReply(ctx, "<b>⛔ Acesso restrito</b>\n\nApenas administradores.", { parse_mode: "HTML" });
+    return;
+  }
+
+  const [reference = "", password = ""] = String(ctx.match ?? "").trim().split(/\s+/);
+  const target = reference ? repositories.findUserForAdminLookup(reference) : null;
+  if (!target || !password) {
+    await sendManagedReply(
+      ctx,
+      "<b>🔐 Senha web de cliente</b>\n\n" +
+        "Uso: <code>/senhaweb_admin ID_TELEGRAM SENHA</code>\n" +
+        "Remover: <code>/senhaweb_admin ID_TELEGRAM remover</code>" +
+        (reference && !target ? "\n\n⚠️ Usuário não encontrado." : ""),
+      { parse_mode: "HTML" },
+    );
+    return;
+  }
+
+  if (password.toLowerCase() === "remover") {
+    repositories.setWebPasswordHash(target.id, null);
+  } else {
+    const error = validateWebPassword(password);
+    if (error) {
+      await sendManagedReply(ctx, `<b>⚠️ Senha inválida</b>\n\n${error}`, { parse_mode: "HTML" });
+      return;
+    }
+    repositories.setWebPasswordHash(target.id, hashWebPassword(password));
+  }
+
+  persistLog(db, "info", "admin.web_password", "Admin alterou senha web de cliente", {
+    adminTelegramId: admin.telegramId,
+    targetTelegramId: target.telegramId,
+    removed: password.toLowerCase() === "remover",
+  });
+  await sendManagedReply(
+    ctx,
+    password.toLowerCase() === "remover"
+      ? `<b>✅ Acesso web removido</b>\n\nCliente <code>${target.telegramId}</code>.`
+      : `<b>✅ Senha web definida</b>\n\nCliente <code>${target.telegramId}</code> já pode entrar em ${appConfig.BASE_URL}/app com o ID e essa senha.`,
+    { parse_mode: "HTML" },
+  );
 });
 
 bot.callbackQuery(/^menu:/, async (ctx) => {

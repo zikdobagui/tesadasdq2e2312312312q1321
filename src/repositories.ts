@@ -110,6 +110,21 @@ export const repositories = {
     `).run(affiliateBlocked ? 1 : 0, new Date().toISOString(), userId);
   },
 
+  getWebPasswordHash(userId: number): string | null {
+    const row = db.prepare("SELECT webPasswordHash FROM users WHERE id = ?").get(userId) as
+      | { webPasswordHash: string | null }
+      | undefined;
+    return row?.webPasswordHash ?? null;
+  },
+
+  setWebPasswordHash(userId: number, passwordHash: string | null): void {
+    db.prepare(`
+      UPDATE users
+      SET webPasswordHash = ?, updatedAt = ?
+      WHERE id = ?
+    `).run(passwordHash, new Date().toISOString(), userId);
+  },
+
   acceptTerms(userId: number): void {
     const now = new Date().toISOString();
     db.prepare(`

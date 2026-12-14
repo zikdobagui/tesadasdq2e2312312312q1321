@@ -4,6 +4,15 @@ import { appConfig } from "./config";
 import { repositories } from "./repositories";
 import { terrorPayService } from "./services/terrorPayService";
 import type { PixKeyType, UserRecord } from "./types";
+import {
+  clearLoginFailures,
+  createWebSessionToken,
+  isLoginLocked,
+  passwordVersion,
+  readWebSessionToken,
+  registerLoginFailure,
+  verifyWebPassword,
+} from "./webAuth";
 
 type TelegramMiniAppUser = {
   id: number;
@@ -54,6 +63,24 @@ function getInitDataFromRequest(req: Request): string {
     return auth.replace(/^tma\s+/i, "").trim();
   }
   return typeof req.query.initData === "string" ? req.query.initData : "";
+}
+
+function resolveWebSessionUser(req: Request): UserRecord | null {
+  const auth = req.header("authorization") ?? "";
+  if (!/^web\s+/i.test(auth)) {
+    return null;
+  }
+  const session = readWebSessionToken(auth.replace(/^web\s+/i, "").trim());
+  if (!session) {
+    return null;
+  }
+  const user = repositories.getUserByTelegramId(session.telegramId);
+  const passwordHash = user ? repositories.getWebPasswordHash(user.id) : null;
+  // Senha trocada ou removida pelo bot encerra as sessões antigas.
+  if (!user || !passwordHash || passwordVersion(passwordHash) !== session.passwordVersion || user.isBlocked) {
+    return null;
+  }
+  return user;
 }
 
 function resolveMiniAppUser(req: Request): {
@@ -183,6 +210,16 @@ function resolveMiniAppUserRecord(req: Request): {
   photoUrl: string | null;
   verified: boolean;
 } | null {
+  const webUser = resolveWebSessionUser(req);
+  if (webUser) {
+    return {
+      user: webUser,
+      displayName: webUser.fullName || webUser.username || null,
+      photoUrl: null,
+      verified: true,
+    };
+  }
+
   const resolved = resolveMiniAppUser(req);
   if (!resolved) {
     return null;
@@ -201,7 +238,7 @@ function miniAppHtml(): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>TerrorPay Mini App</title>
+  <title>TerrorPay</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root { color-scheme:dark; --bg:#0c1015; --panel:#151b23; --panel-2:#1c2530; --text:#f2f5f8; --muted:#a1adbb; --line:#28323e; --accent:#c5f277; --danger:#ff9a9e; font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
@@ -244,6 +281,7 @@ function miniAppHtml(): string {
     .account-note { padding:20px; display:grid; gap:12px; font-size:13px; line-height:1.6; } .account-note strong { color:var(--text); font-weight:550; } .account-note .muted { font-size:12px; }
     .work-panel { margin-bottom:20px; scroll-margin-top:18px; } .is-hidden { display:none; } .work,.affiliate-box { padding:20px; display:grid; gap:18px; } .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
     .field { display:grid; gap:8px; } .field label { color:var(--muted); font-size:13px; } .input,.select { width:100%; min-height:50px; border:1px solid #3b4859; border-radius:12px; color:var(--text); background:#10161e; padding:12px 14px; } .input::placeholder { color:#93a0b1; } .check { display:flex; align-items:flex-start; gap:10px; font-size:12px; line-height:1.6; color:var(--muted); } .check input { width:18px; height:18px; flex-shrink:0; accent-color:var(--accent); }
+    .login { width:min(420px,100%); margin:0 auto; display:grid; gap:14px; text-align:left; }
     .submit,.copy,.secondary { min-height:48px; border-radius:12px; padding:12px 16px; font-size:14px; font-weight:650; } .submit,.copy { background:var(--accent); color:#18240d; border:0; } .secondary { background:var(--panel-2); color:var(--text); border:1px solid var(--line); }
     .result,.api-card { display:grid; gap:12px; padding:18px; background:var(--panel-2); border-radius:14px; border:1px solid var(--line); font-size:13px; overflow-wrap:anywhere; } .api-grid { display:grid; gap:16px; } .api-card ul { padding-left:18px; color:var(--muted); line-height:1.7; } .api-card code { overflow-wrap:anywhere; }
     .link { padding:14px; background:#10161e; border:1px dashed #4b5e3c; border-radius:12px; font-size:12px; overflow-wrap:anywhere; } .qr { width:min(220px,100%); background:white; padding:10px; border-radius:12px; }
@@ -272,6 +310,18 @@ function miniAppHtml(): string {
     const authQuery = localId ? "?telegram_id=" + encodeURIComponent(localId) : "";
     let currentData = null;
     let homeScreenStatus = "unknown";
+    const WEB_TOKEN_KEY = "terrorpay.webSession";
+    const inTelegram = Boolean(tg?.initData);
+
+    function getWebToken() {
+      try { return window.localStorage?.getItem(WEB_TOKEN_KEY) || null; } catch { return null; }
+    }
+    function setWebToken(token) {
+      try { token ? window.localStorage?.setItem(WEB_TOKEN_KEY, token) : window.localStorage?.removeItem(WEB_TOKEN_KEY); } catch {}
+    }
+    function usingWebSession() {
+      return !inTelegram && Boolean(getWebToken());
+    }
 
     function supportsHomeScreen() {
       return Boolean(tg?.initData && typeof tg.addToHomeScreen === "function"
@@ -331,13 +381,18 @@ function miniAppHtml(): string {
         ...options,
         headers: {
           "Content-Type": "application/json",
-          ...(tg?.initData ? { Authorization: "tma " + tg.initData } : {}),
+          ...(inTelegram ? { Authorization: "tma " + tg.initData } : (getWebToken() ? { Authorization: "web " + getWebToken() } : {})),
           ...(options.headers || {})
         }
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(data.message || "Nao foi possivel concluir a operacao.");
+        const error = new Error(data.message || "Nao foi possivel concluir a operacao.");
+        if (data.code === "auth_required" && !inTelegram && !localId) {
+          setWebToken(null);
+          error.authRequired = true;
+        }
+        throw error;
       }
       return data;
     }
@@ -425,7 +480,7 @@ function miniAppHtml(): string {
         '<section class="panel work-panel is-hidden" id="workPanel" tabindex="-1"></section>' +
         '<div class="grid"><section class="panel"><div class="panel-head"><h2>Últimas movimentações</h2><button class="text-button" data-action="extract">Ver extrato ↗</button></div><div class="list">' +
           (recent.length ? recent.map((item) => itemHtml(item, item.kind)).join("") : '<div class="empty"><strong>Seu primeiro PIX começa aqui</strong>Deposite para começar a movimentar sua conta.<br><button class="text-button" data-action="deposit">Fazer um depósito ↗</button></div>') +
-        '</div></section><aside class="panel"><div class="panel-head"><h2>Detalhes da conta</h2></div><div class="account-note"><span class="eyebrow">Taxa por transação</span><strong>' + escapeHtml(data.summary.feeDisplay) + '</strong><p class="muted">Confira o valor da operação antes de continuar.</p><span class="muted">ID Telegram · ' + escapeHtml(data.user.telegramId) + '</span><button class="secondary" id="homeScreenButton" data-action="home-screen">Adicionar à tela inicial</button><p class="muted" id="homeScreenHint" role="status">Acesse sua conta direto pela tela inicial do celular.</p><button class="secondary" data-action="api">Integração API ↗</button></div></aside></div>';
+        '</div></section><aside class="panel"><div class="panel-head"><h2>Detalhes da conta</h2></div><div class="account-note"><span class="eyebrow">Taxa por transação</span><strong>' + escapeHtml(data.summary.feeDisplay) + '</strong><p class="muted">Confira o valor da operação antes de continuar.</p><span class="muted">ID Telegram · ' + escapeHtml(data.user.telegramId) + '</span><button class="secondary" id="homeScreenButton" data-action="home-screen">Adicionar à tela inicial</button><p class="muted" id="homeScreenHint" role="status">Acesse sua conta direto pela tela inicial do celular.</p><button class="secondary" data-action="api">Integração API ↗</button>' + (usingWebSession() ? '<button class="secondary" data-action="logout">Sair da conta</button>' : '') + '</div></aside></div>';
 
       document.querySelectorAll("[data-action]").forEach((button) => {
         button.addEventListener("click", () => openAction(button.dataset.action));
@@ -440,6 +495,52 @@ function miniAppHtml(): string {
       if (action === "extract") return openExtract();
       if (action === "affiliates") return openAffiliates();
       if (action === "api") return openApiDocs();
+      if (action === "logout") return logout();
+    }
+
+    function logout() {
+      setWebToken(null);
+      currentData = null;
+      showLogin("Você saiu da conta.");
+    }
+
+    function showLogin(message) {
+      root.className = "state";
+      root.innerHTML =
+        '<div class="login"><h1>Entrar na sua conta</h1>' +
+        '<p class="subtitle">Acesse pelo navegador usando seu ID do Telegram e a senha web.</p>' +
+        '<form class="work" id="loginForm" autocomplete="on">' +
+          '<div class="field"><label for="loginId">ID do usuário</label><input class="input" id="loginId" name="telegramId" inputmode="numeric" pattern="[0-9]*" autocomplete="username" placeholder="Ex.: 7362058155" required></div>' +
+          '<div class="field"><label for="loginPassword">Senha web</label><input class="input" id="loginPassword" name="password" type="password" autocomplete="current-password" required></div>' +
+          '<button class="submit" type="submit">Entrar</button>' +
+          '<p class="subtitle" id="loginMessage" role="status">' + escapeHtml(message || "") + '</p>' +
+        '</form>' +
+        '<p class="subtitle">Ainda não tem senha? No bot do Telegram envie <b>/senhaweb SUA_SENHA</b>. Sem acesso ao Telegram, peça ao suporte para definir uma.</p></div>';
+      const form = document.getElementById("loginForm");
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const status = document.getElementById("loginMessage");
+        const button = form.querySelector("button[type=submit]");
+        if (button) button.disabled = true;
+        if (status) status.textContent = "Entrando…";
+        try {
+          const response = await fetch("/app/api/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              telegramId: String(form.elements.telegramId.value || "").trim(),
+              password: String(form.elements.password.value || "")
+            })
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || !data.token) throw new Error(data.message || "Não foi possível entrar.");
+          setWebToken(data.token);
+          await boot();
+        } catch (error) {
+          if (status) status.textContent = error.message;
+          if (button) button.disabled = false;
+        }
+      });
     }
 
     function openDeposit() {
@@ -625,6 +726,10 @@ function miniAppHtml(): string {
     }
 
     async function boot(showLoading = true) {
+      if (!inTelegram && !localId && !getWebToken()) {
+        showLogin();
+        return;
+      }
       try {
         if (showLoading) {
           root.className = "state";
@@ -632,8 +737,12 @@ function miniAppHtml(): string {
         }
         render(await apiFetch("/app/api/me"));
       } catch (error) {
+        if (error.authRequired) {
+          showLogin("Sua sessão expirou. Entre novamente.");
+          return;
+        }
         root.className = "state";
-        root.innerHTML = "<div><h1>Não foi possível abrir sua conta</h1><p class='subtitle'>" + escapeHtml(error.message) + "</p><button class='secondary' id='retry'>Tentar novamente</button><p class='subtitle'>Se o acesso expirou, reabra pelo bot no Telegram.</p></div>";
+        root.innerHTML = "<div><h1>Não foi possível abrir sua conta</h1><p class='subtitle'>" + escapeHtml(error.message) + "</p><button class='secondary' id='retry'>Tentar novamente</button><p class='subtitle'>Se o acesso expirou, reabra pelo bot no Telegram ou entre novamente com seu ID.</p></div>";
         document.getElementById("retry").addEventListener("click", () => boot());
       }
     }
@@ -649,10 +758,45 @@ export function registerMiniAppRoutes(app: Express): void {
     res.type("html").send(miniAppHtml());
   });
 
+  app.post("/app/api/login", (req, res) => {
+    const rawId = String(req.body?.telegramId ?? "").trim();
+    const password = String(req.body?.password ?? "");
+    const ipKey = `ip:${req.ip ?? "unknown"}`;
+    const idKey = `id:${rawId}`;
+
+    if (isLoginLocked(ipKey) || isLoginLocked(idKey)) {
+      res.status(429).json({ ok: false, message: "Muitas tentativas. Aguarde 15 minutos e tente de novo." });
+      return;
+    }
+
+    const telegramId = /^\d{1,20}$/.test(rawId) ? Number(rawId) : NaN;
+    const user = Number.isSafeInteger(telegramId) ? repositories.getUserByTelegramId(telegramId) : null;
+    const passwordHash = user ? repositories.getWebPasswordHash(user.id) : null;
+
+    if (!user || !passwordHash || !verifyWebPassword(password, passwordHash)) {
+      registerLoginFailure(ipKey);
+      registerLoginFailure(idKey);
+      res.status(401).json({
+        ok: false,
+        message: "ID ou senha incorretos. A senha é criada no bot com /senhaweb ou pelo suporte.",
+      });
+      return;
+    }
+
+    if (user.isBlocked) {
+      res.status(403).json({ ok: false, message: "Conta bloqueada. Fale com o suporte." });
+      return;
+    }
+
+    clearLoginFailures(ipKey);
+    clearLoginFailures(idKey);
+    res.json({ ok: true, token: createWebSessionToken(user.telegramId, passwordHash) });
+  });
+
   app.get("/app/api/me", (req, res) => {
     const resolved = resolveMiniAppUserRecord(req);
     if (!resolved) {
-      res.status(401).json({ ok: false, message: "Abra o Mini App pelo Telegram." });
+      res.status(401).json({ ok: false, code: "auth_required", message: "Entre com seu ID e senha ou abra pelo Telegram." });
       return;
     }
 
@@ -711,7 +855,7 @@ export function registerMiniAppRoutes(app: Express): void {
   app.post("/app/api/deposits", async (req, res) => {
     const resolved = resolveMiniAppUserRecord(req);
     if (!resolved) {
-      res.status(401).json({ ok: false, message: "Abra o Mini App pelo Telegram." });
+      res.status(401).json({ ok: false, code: "auth_required", message: "Entre com seu ID e senha ou abra pelo Telegram." });
       return;
     }
 
@@ -744,7 +888,7 @@ export function registerMiniAppRoutes(app: Express): void {
   app.post("/app/api/withdraws", async (req, res) => {
     const resolved = resolveMiniAppUserRecord(req);
     if (!resolved) {
-      res.status(401).json({ ok: false, message: "Abra o Mini App pelo Telegram." });
+      res.status(401).json({ ok: false, code: "auth_required", message: "Entre com seu ID e senha ou abra pelo Telegram." });
       return;
     }
 

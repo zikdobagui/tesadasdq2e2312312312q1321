@@ -30,9 +30,16 @@ test('empty dashboard offers first deposit; extract stays empty and readable',()
  p.run('openExtract()');assert.ok(p.panel.innerHTML.includes('Nenhuma movimentação ainda'));
 });
 test('loading and permission failure offer recovery',async()=>{
- const p=page();assert.ok(p.root.innerHTML.includes('skeleton'));
+ const p=page({initData:'test',ready(){},expand(){}});assert.ok(p.root.innerHTML.includes('skeleton'));
  await p.run('boot()');assert.ok(p.root.innerHTML.includes('Tentar novamente'));
  assert.ok(p.root.innerHTML.includes('Abra pelo Telegram'));
+});
+test('outside Telegram without a session shows the ID + password login form',async()=>{
+ const p=page();
+ assert.ok(p.root.innerHTML.includes('id="loginForm"'));
+ assert.ok(p.root.innerHTML.includes('ID do usuário'));
+ assert.ok(p.root.innerHTML.includes('type="password"'));
+ assert.ok(p.root.innerHTML.includes('/senhaweb'));
 });
 
 test('shortcut uses Telegram native prompt and only confirms on success event',()=>{

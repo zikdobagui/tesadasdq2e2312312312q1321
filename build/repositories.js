@@ -97,6 +97,17 @@ exports.repositories = {
       WHERE id = ?
     `).run(affiliateBlocked ? 1 : 0, new Date().toISOString(), userId);
     },
+    getWebPasswordHash(userId) {
+        const row = db_1.db.prepare("SELECT webPasswordHash FROM users WHERE id = ?").get(userId);
+        return row?.webPasswordHash ?? null;
+    },
+    setWebPasswordHash(userId, passwordHash) {
+        db_1.db.prepare(`
+      UPDATE users
+      SET webPasswordHash = ?, updatedAt = ?
+      WHERE id = ?
+    `).run(passwordHash, new Date().toISOString(), userId);
+    },
     acceptTerms(userId) {
         const now = new Date().toISOString();
         db_1.db.prepare(`

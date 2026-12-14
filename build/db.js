@@ -142,6 +142,7 @@ for (const statement of [
     "ALTER TABLE withdraw_requests ADD COLUMN approvedByUserId INTEGER",
     "ALTER TABLE withdraw_requests ADD COLUMN rejectedAt TEXT",
     "ALTER TABLE withdraw_requests ADD COLUMN rejectedByUserId INTEGER",
+    "ALTER TABLE users ADD COLUMN webPasswordHash TEXT",
 ]) {
     try {
         exports.db.exec(statement);
