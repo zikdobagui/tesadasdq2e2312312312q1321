@@ -88,3 +88,14 @@ Formato:
 - adicionar notificacao automatica ao usuario quando o webhook mudar status
 - migrar para Postgres em producao
 - adicionar bloqueio de usuario, KYC e mais controles no painel admin
+
+
+### Taxas e emojis premium
+
+Cada depósito/saque cobra R$ 0,50 da gate + o maior entre R$ 0,70 e o serviço configurado (valor fixo ou percentual sobre o valor solicitado). Exemplo: 3% sobre R$ 10 cobra R$ 1,20; sobre R$ 100 cobra R$ 3,50. Configurações existentes continuam válidas, com o novo piso aplicado automaticamente.
+
+Comissões de novos depósitos usam apenas o serviço, limitadas ao excedente de R$ 0,70 para preservar o ganho mínimo do operador. No piso, não há comissão. O lucro disponível desconta custos da gate e comissões já creditadas; o histórico não é reescrito.
+
+As mensagens HTML e os botões usam IDs de emojis personalizados. Emojis existentes de mensagens do administrador são preservados. O Telegram exige que o bot tenha um username adquirido no Fragment para usar esses emojis em canais; em chats privados/grupos também permite quando o dono tem Premium. A animação depende do emoji e das configurações do cliente. Referência: https://core.telegram.org/bots/api#html-style
+
+Validação: `npm run build && node --test tests/*.test.cjs`.

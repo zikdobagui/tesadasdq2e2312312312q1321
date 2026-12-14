@@ -1,4 +1,5 @@
-﻿import { Bot, InlineKeyboard, InputFile, session, type Context, type SessionFlavor } from "grammy";
+import { describeFee } from "./fees";
+import { Bot, InlineKeyboard, InputFile, session, type Context, type SessionFlavor } from "grammy";
 import { appConfig } from "./config";
 import { db } from "./db";
 import { formatCurrency, formatDate, parseMoneyInput } from "./format";
@@ -636,9 +637,7 @@ function parseSignedMoneyInput(value: string): number | null {
 function buildWithdrawFlowIntro(userId: number): string {
   const balance = terrorPayService.getUserBalance(userId);
   const mode = repositories.getGlobalFeeMode();
-  const feeText = mode === "fixed"
-    ? formatCurrency(repositories.getGlobalFeeFixed())
-    : `${terrorPayService.getUserFeePercent(userId)}%`;
+  const feeText = describeFee(mode, mode === "fixed" ? repositories.getGlobalFeeFixed() : terrorPayService.getUserFeePercent(userId));
 
   return [
     "<b>💸 Saque</b>",
@@ -722,9 +721,7 @@ function buildAdminUserDetailText(targetUserId: number): string {
   const deposits = repositories.listDeposits(targetUserId, 5);
   const withdraws = repositories.listWithdraws(targetUserId, 5);
   const feeMode = repositories.getGlobalFeeMode();
-  const feeLabel = feeMode === "fixed"
-    ? `${formatCurrency(repositories.getGlobalFeeFixed())} fixo`
-    : `${repositories.getEffectiveFeePercent(targetUserId)}%`;
+  const feeLabel = describeFee(feeMode, feeMode === "fixed" ? repositories.getGlobalFeeFixed() : repositories.getEffectiveFeePercent(targetUserId));
 
   const ledgerLines = ledger.length
     ? ledger.map((item) => `${formatDate(item.createdAt)} · ${formatCurrency(item.amount)} · ${escapeHtml(item.kind)}`)
@@ -2081,7 +2078,7 @@ async function handleTextMessage(ctx: AppContext, user: UserRecord, text: string
       if (mode === "fixed") {
         repositories.setGlobalFeeFixed(value);
         ctx.session.flow = { name: "idle" };
-        await sendManagedReply(ctx, `<b>✅ Taxa fixa</b>\n\nAtualizada para <b>R$ ${value.toFixed(2)}</b> por transação.`, {
+        await sendManagedReply(ctx, `<b>✅ Taxa fixa</b>\n\nServiço configurado: <b>R$ ${value.toFixed(2)}</b>. Piso de R$ 0,70 + gate R$ 0,50.`, {
           parse_mode: "HTML",
           reply_markup: adminKeyboard(),
         });
@@ -2095,7 +2092,7 @@ async function handleTextMessage(ctx: AppContext, user: UserRecord, text: string
         }
         repositories.setGlobalFeePercent(value);
         ctx.session.flow = { name: "idle" };
-        await sendManagedReply(ctx, `<b>✅ Taxa global</b>\n\nAtualizada para <b>${value}%</b>.`, {
+        await sendManagedReply(ctx, `<b>✅ Taxa global</b>\n\nAtualizada para <b>${value}%</b> + gate R$ 0,50; serviço mínimo R$ 0,70.`, {
           parse_mode: "HTML",
           reply_markup: adminKeyboard(),
         });
@@ -2839,12 +2836,12 @@ bot.callbackQuery(/^menu:/, async (ctx) => {
   if (action === "fees") {
     const mode = repositories.getGlobalFeeMode();
     const globalFee = mode === "fixed"
-      ? `R$ ${repositories.getGlobalFeeFixed().toFixed(2)} fixo`
-      : `${repositories.getGlobalFeePercent()}%`;
+      ? describeFee("fixed", repositories.getGlobalFeeFixed())
+      : describeFee("percent", repositories.getGlobalFeePercent());
     const userFeePercent = terrorPayService.getUserFeePercent(user.id);
     const userFeeDisplay = mode === "fixed"
-      ? `R$ ${repositories.getGlobalFeeFixed().toFixed(2)} fixo`
-      : `${userFeePercent}%`;
+      ? describeFee("fixed", repositories.getGlobalFeeFixed())
+      : describeFee("percent", userFeePercent);
     const feeMode = user.feePercent === null || mode === "fixed"
       ? "Taxa global aplicada"
       : "Taxa personalizada aplicada";
@@ -3808,6 +3805,9 @@ bot.callbackQuery(/^admin:/, async (ctx) => {
         `· PIX confirmados · ${formatCurrency(feeSummary.depositFees)}`,
         `· Saques concluídos · ${formatCurrency(feeSummary.withdrawFees)}`,
         `· <b>Total bruto</b> · ${formatCurrency(feeSummary.grossFees)}`,
+        `· Custo da gate · ${formatCurrency(feeSummary.providerCosts)}`,
+        `· Comissões · ${formatCurrency(feeSummary.affiliateCosts)}`,
+        `· Lucro líquido · ${formatCurrency(feeSummary.netProfit)}`,
         "",
         "<b>Lucro de taxas</b>",
         `· Já sacado/processando · ${formatCurrency(feeSummary.reservedProfitWithdraws)}`,
@@ -3841,7 +3841,7 @@ bot.callbackQuery(/^admin:/, async (ctx) => {
   if (action === "global_fee") {
     ctx.session.flow = { name: "admin_global_fee" };
     const mode = repositories.getGlobalFeeMode();
-    await sendManagedReply(ctx, `<b>💹 Taxa global</b>\n\nModo atual · <b>${mode === "fixed" ? "Valor fixo (R$)" : "Percentual (%)"}</b>\n\nEnvie o valor (0–100 para %, ou valor em R$ para fixo).`, {
+    await sendManagedReply(ctx, `<b>💹 Taxa global</b>\n\nModo atual · <b>${mode === "fixed" ? "Valor fixo (R$)" : "Percentual (%)"}</b>\n\nEnvie o valor do serviço (0–100 para %, ou R$ para fixo). A gate soma R$ 0,50. Serviço mínimo: R$ 0,70.`, {
       parse_mode: "HTML",
       reply_markup: adminKeyboard(),
     });

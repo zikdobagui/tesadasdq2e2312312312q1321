@@ -1,3 +1,4 @@
+import { calculateTransactionFee, describeFee } from "../fees";
 import { randomUUID } from "node:crypto";
 import { normalizeDocument } from "../format";
 import { db } from "../db";
@@ -11,17 +12,17 @@ function round(value: number): number {
 }
 
 const DEPOSIT_EXPIRATION_MS = 30 * 60 * 1000;
-const PROVIDER_TRANSACTION_COST = 0.5;
+
 
 function calcPercentFee(userId: number, amount: number): { feePercent: number; feeAmount: number; mode: "percent" | "fixed" } {
   const mode = repositories.getGlobalFeeMode();
   if (mode === "fixed") {
-    const feeAmount = round(repositories.getGlobalFeeFixed() + PROVIDER_TRANSACTION_COST);
+    const feeAmount = calculateTransactionFee(amount, "fixed", repositories.getGlobalFeeFixed());
     return { feePercent: 0, feeAmount, mode };
   }
 
   const feePercent = repositories.getEffectiveFeePercent(userId);
-  const feeAmount = round((amount * feePercent) / 100 + PROVIDER_TRANSACTION_COST);
+  const feeAmount = calculateTransactionFee(amount, "percent", feePercent);
   return { feePercent, feeAmount, mode };
 }
 
@@ -240,9 +241,8 @@ export const terrorPayService = {
   getSummary(userId: number) {
     repositories.repairCompletedDepositCredits(userId);
     const mode = repositories.getGlobalFeeMode();
-    const feeDisplay = mode === "fixed"
-      ? `R$ ${round(repositories.getGlobalFeeFixed() + PROVIDER_TRANSACTION_COST).toFixed(2)} fixo`
-      : `${repositories.getEffectiveFeePercent(userId)}% + R$ ${PROVIDER_TRANSACTION_COST.toFixed(2)}`;
+    const feeDisplay = describeFee(mode, mode === "fixed"
+      ? repositories.getGlobalFeeFixed() : repositories.getEffectiveFeePercent(userId));
     return {
       user: repositories.getUserById(userId),
       balance: repositories.getBalance(userId),
@@ -257,6 +257,8 @@ export const terrorPayService = {
     const depositFees = repositories.getTotalDepositFeesCompleted();
     const withdrawFees = repositories.getTotalWithdrawFeesCompleted();
     const grossFees = round(depositFees + withdrawFees);
+    const { providerCosts, affiliateCosts } = repositories.getFeeCosts();
+    const netProfit = round(grossFees - providerCosts - affiliateCosts);
     const reservedProfitWithdraws = repositories.getTotalProfitWithdrawReserved();
     const completedProfitWithdraws = repositories.getTotalProfitWithdrawnCompleted();
 
@@ -264,10 +266,13 @@ export const terrorPayService = {
       depositFees,
       withdrawFees,
       grossFees,
+      providerCosts,
+      affiliateCosts,
+      netProfit,
       reservedProfitWithdraws,
       completedProfitWithdraws,
       processingProfitWithdraws: round(Math.max(reservedProfitWithdraws - completedProfitWithdraws, 0)),
-      availableProfitWithdraw: round(Math.max(grossFees - reservedProfitWithdraws, 0)),
+      availableProfitWithdraw: round(Math.max(netProfit - reservedProfitWithdraws, 0)),
     };
   },
 

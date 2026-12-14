@@ -84,9 +84,11 @@ function escapeRegExp(value: string): string {
 }
 
 export function premiumizeHtml(text: string): string {
-  return text.replace(emojiPattern, (emoji) =>
-    `<tg-emoji emoji-id="${PREMIUM_EMOJI_IDS[emoji]}">${emoji}</tg-emoji>`
-  );
+  // Preserve custom emoji supplied by admins, code and HTML attributes.
+  return text.split(/(<tg-emoji\b[^>]*>[\s\S]*?<\/tg-emoji>|<pre\b[^>]*>[\s\S]*?<\/pre>|<code\b[^>]*>[\s\S]*?<\/code>|<[^>]+>)/gi)
+    .map((part, index) => index % 2 ? part : part.replace(emojiPattern, (emoji) =>
+      `<tg-emoji emoji-id="${PREMIUM_EMOJI_IDS[emoji]}">${emoji}</tg-emoji>`))
+    .join("");
 }
 
 function premiumizeInlineKeyboard(payload: Record<string, any>): void {
@@ -96,7 +98,7 @@ function premiumizeInlineKeyboard(payload: Record<string, any>): void {
   for (const row of rows) {
     if (!Array.isArray(row)) continue;
     for (const button of row) {
-      if (!button || typeof button.text !== "string") continue;
+      if (!button || typeof button.text !== "string" || button.icon_custom_emoji_id) continue;
       const emoji = emojiTokens.find((candidate) => button.text.startsWith(candidate));
       if (!emoji) continue;
 

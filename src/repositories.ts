@@ -131,7 +131,7 @@ export const repositories = {
     const row = db.prepare("SELECT value FROM settings WHERE key = 'globalFeeFixed'").get() as
       | { value: string }
       | undefined;
-    return row ? Number(row.value) : 0;
+    return Math.max(0.70, Number(row?.value) || 0.70);
   },
 
   /** "percent" ou "fixed" */
@@ -396,7 +396,9 @@ export const repositories = {
     }
 
     const percent = this.getAffiliateCommissionPercent();
-    const commissionAmount = roundCurrency((Number(deposit.feeAmount) * percent) / 100);
+    const serviceFee = roundCurrency(Math.max(Number(deposit.feeAmount) - 0.50, 0));
+    // Preserve the owner's minimum margin, even with affiliate commissions.
+    const commissionAmount = roundCurrency(Math.min(serviceFee * percent / 100, Math.max(serviceFee - 0.70, 0)));
     if (commissionAmount <= 0) {
       return 0;
     }
@@ -410,7 +412,7 @@ export const repositories = {
       affiliate.id,
       deposit.userId,
       depositId,
-      roundCurrency(Number(deposit.feeAmount)),
+      serviceFee,
       percent,
       commissionAmount,
       now,
@@ -1131,6 +1133,15 @@ export const repositories = {
         ...mapUser(row),
         balance: roundCurrency(row.balance),
       }));
+  },
+
+  getFeeCosts(): { providerCosts: number; affiliateCosts: number } {
+    const row = db.prepare(`SELECT
+      ((SELECT COUNT(*) FROM deposit_requests WHERE status = 'COMPLETO') +
+       (SELECT COUNT(*) FROM withdraw_requests WHERE status = 'COMPLETO')) * 0.50 AS providerCosts,
+      (SELECT COALESCE(SUM(commissionAmount), 0) FROM affiliate_commissions) AS affiliateCosts
+    `).get() as { providerCosts: number; affiliateCosts: number };
+    return row;
   },
 
   getTotalDepositFeesCompleted(): number {

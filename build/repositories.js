@@ -112,7 +112,7 @@ exports.repositories = {
     },
     getGlobalFeeFixed() {
         const row = db_1.db.prepare("SELECT value FROM settings WHERE key = 'globalFeeFixed'").get();
-        return row ? Number(row.value) : 0;
+        return Math.max(0.70, Number(row?.value) || 0.70);
     },
     /** "percent" ou "fixed" */
     getGlobalFeeMode() {
@@ -311,7 +311,9 @@ exports.repositories = {
             return 0;
         }
         const percent = this.getAffiliateCommissionPercent();
-        const commissionAmount = roundCurrency((Number(deposit.feeAmount) * percent) / 100);
+        const serviceFee = roundCurrency(Math.max(Number(deposit.feeAmount) - 0.50, 0));
+        // Preserve the owner's minimum margin, even with affiliate commissions.
+        const commissionAmount = roundCurrency(Math.min(serviceFee * percent / 100, Math.max(serviceFee - 0.70, 0)));
         if (commissionAmount <= 0) {
             return 0;
         }
@@ -320,7 +322,7 @@ exports.repositories = {
       INSERT OR IGNORE INTO affiliate_commissions (
         affiliateUserId, referredUserId, depositId, baseFeeAmount, percent, commissionAmount, status, createdAt
       ) VALUES (?, ?, ?, ?, ?, ?, 'CREDITADO', ?)
-    `).run(affiliate.id, deposit.userId, depositId, roundCurrency(Number(deposit.feeAmount)), percent, commissionAmount, now);
+    `).run(affiliate.id, deposit.userId, depositId, serviceFee, percent, commissionAmount, now);
         if (result.changes === 0) {
             return 0;
         }
@@ -817,6 +819,14 @@ exports.repositories = {
             ...mapUser(row),
             balance: roundCurrency(row.balance),
         }));
+    },
+    getFeeCosts() {
+        const row = db_1.db.prepare(`SELECT
+      ((SELECT COUNT(*) FROM deposit_requests WHERE status = 'COMPLETO') +
+       (SELECT COUNT(*) FROM withdraw_requests WHERE status = 'COMPLETO')) * 0.50 AS providerCosts,
+      (SELECT COALESCE(SUM(commissionAmount), 0) FROM affiliate_commissions) AS affiliateCosts
+    `).get();
+        return row;
     },
     getTotalDepositFeesCompleted() {
         const row = db_1.db
