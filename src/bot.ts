@@ -1323,7 +1323,7 @@ function getDepositPhotoInput(deposit: {
   return new InputFile(Buffer.from(base64, "base64"), `qrcode.${extension}`);
 }
 
-async function sendMainMenu(ctx: AppContext, user: UserRecord): Promise<void> {
+async function sendMainMenu(ctx: AppContext, user: UserRecord, withProfilePhoto = false): Promise<void> {
   await terrorPayService.reconcilePendingDeposits(user.id);
   const summary = terrorPayService.getSummary(user.id);
   const lines = [
@@ -1336,6 +1336,26 @@ async function sendMainMenu(ctx: AppContext, user: UserRecord): Promise<void> {
     "",
     "Abra o painel web para depositar, sacar, acompanhar extrato e gerenciar afiliados em uma experiência mais completa.",
   ];
+
+  if (withProfilePhoto) {
+    try {
+      const profile = await ctx.api.getUserProfilePhotos(ctx.me.id, { limit: 1 });
+      const sizes = profile.photos[0];
+      const photo = sizes?.[sizes.length - 1];
+      if (photo) {
+        await sendManagedPhoto(ctx, photo.file_id, {
+          caption: lines.join("\n"),
+          parse_mode: "HTML",
+          reply_markup: mainKeyboard(),
+        });
+        return;
+      }
+    } catch (error) {
+      persistLog(db, "warn", "bot.start_photo", "Falha ao carregar/enviar foto de perfil do bot", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
 
   await sendManagedReply(ctx, lines.join("\n"), {
     parse_mode: "HTML",
@@ -2763,7 +2783,7 @@ bot.command("start", async (ctx) => {
     await deleteUserMessage(ctx);
     return;
   }
-  await sendMainMenu(ctx, user);
+  await sendMainMenu(ctx, user, true);
   await deleteUserMessage(ctx);
 });
 
