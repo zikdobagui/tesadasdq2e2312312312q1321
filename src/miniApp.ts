@@ -204,442 +204,60 @@ function miniAppHtml(): string {
   <title>TerrorPay Mini App</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
-    :root {
-      color-scheme: dark;
-      --bg: #080b0d;
-      --panel: #111518;
-      --panel-2: #171d20;
-      --panel-3: #f2f7f3;
-      --text: #f7faf8;
-      --ink: #0a1110;
-      --muted: #9aa6a1;
-      --line: rgba(236, 248, 241, .10);
-      --line-strong: rgba(236, 248, 241, .18);
-      --accent: #35c982;
-      --accent-2: #b8e8cd;
-      --cyan: #78dcca;
-      --gold: #d8b76a;
-      --danger: #f36b75;
-      --radius: 8px;
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    }
-    * { box-sizing: border-box; }
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(12px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    @keyframes softPulse {
-      0%, 100% { transform: scale(1); opacity: .95; }
-      50% { transform: scale(1.04); opacity: 1; }
-    }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      background:
-        linear-gradient(180deg, rgba(53, 201, 130, .10) 0, transparent 260px),
-        radial-gradient(circle at 84% -10%, rgba(184, 232, 205, .13), transparent 290px),
-        var(--tg-theme-bg-color, var(--bg));
-      color: var(--tg-theme-text-color, var(--text));
-    }
-    button, input { font: inherit; }
-    .shell {
-      width: min(1240px, 100%);
-      margin: 0 auto;
-      padding: calc(12px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom));
-    }
-    .topbar { display: none; }
-    h1, h2, p { margin: 0; }
-    h1 { font-size: 20px; line-height: 1.1; letter-spacing: 0; }
-    h2 { letter-spacing: 0; }
-    .subtitle, .muted { color: var(--tg-theme-hint-color, var(--muted)); }
-    .subtitle { font-size: 12px; margin-top: 3px; }
-    .pill {
-      border: 1px solid var(--line-strong);
-      border-radius: 999px;
-      padding: 8px 11px;
-      color: var(--text);
-      font-size: 12px;
-      white-space: nowrap;
-      background: rgba(255, 255, 255, .07);
-    }
-    .status-dot {
-      display: inline-block;
-      width: 7px;
-      height: 7px;
-      border-radius: 99px;
-      margin-right: 7px;
-      background: var(--accent);
-      box-shadow: 0 0 14px rgba(53, 201, 130, .65);
-    }
-    .hero {
-      border: 1px solid rgba(255,255,255,.12);
-      border-radius: 24px;
-      background:
-        linear-gradient(145deg, rgba(255,255,255,.14), rgba(255,255,255,.03)),
-        linear-gradient(155deg, #20302b 0%, #14221e 44%, #0f1718 100%);
-      padding: 18px 16px 18px;
-      position: relative;
-      overflow: hidden;
-      box-shadow: 0 22px 70px rgba(0, 0, 0, .32);
-    }
-    .hero::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      background:
-        radial-gradient(circle at 88% 12%, rgba(53,201,130,.22), transparent 25%),
-        linear-gradient(115deg, transparent 0 58%, rgba(255,255,255,.055) 58% 100%);
-      opacity: .9;
-    }
-    .hero > * { position: relative; z-index: 1; }
-    .hero-top {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 14px;
-      margin-bottom: 12px;
-    }
-    .hero-note {
-      display: grid;
-      gap: 5px;
-      justify-items: end;
-      text-align: right;
-    }
-    .balance-label { color: var(--muted); font-size: 12px; }
-    .hero .balance-label,
-    .hero .subtitle,
-    .hero .muted { color: rgba(255,255,255,.78); }
-    .balance {
-      font-size: clamp(30px, 6vw, 46px);
-      line-height: 1;
-      font-weight: 850;
-      letter-spacing: 0;
-      margin: 6px 0 0;
-      color: white;
-    }
-    .hero .metric strong { color: white; }
-    .hero-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-    }
-    .metric {
-      min-height: 58px;
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      background: rgba(24, 31, 34, .82);
-      padding: 9px 10px;
-    }
-    .hero .metric {
-      background: rgba(255,255,255,.075);
-      border-color: rgba(255,255,255,.14);
-    }
-    .metric span {
-      color: var(--muted);
-      font-size: 11px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: .07em;
-    }
-    .hero .metric span { color: rgba(255,255,255,.72); }
-    .metric strong { display: block; font-size: 16px; margin-top: 4px; letter-spacing: 0; }
-    .dashboard {
-      display: grid;
-      grid-template-columns: minmax(0, 1.5fr) minmax(260px, .5fr);
-      gap: 10px;
-      margin-bottom: 10px;
-      animation: fadeUp .48s ease both;
-    }
-    .quick {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 8px;
-    }
-    .action {
-      min-height: 66px;
-      border: 1px solid rgba(236,248,241,.12);
-      border-radius: 18px;
-      background: linear-gradient(180deg, #f8fbf8, #eaf3ed);
-      color: var(--ink);
-      display: grid;
-      grid-template-columns: 34px 1fr;
-      align-items: center;
-      justify-items: start;
-      gap: 9px;
-      padding: 10px;
-      cursor: pointer;
-      transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, .22);
-    }
-    .action:hover {
-      border-color: rgba(20, 200, 113, .34);
-      transform: translateY(-2px);
-      box-shadow: 0 18px 42px rgba(0, 0, 0, .28);
-    }
-    .action:active { transform: translateY(1px); }
-    .action-icon {
-      width: 34px;
-      height: 34px;
-      border-radius: var(--radius);
-      display: grid;
-      place-items: center;
-      background: rgba(53, 201, 130, .12);
-      border: 1px solid rgba(53, 201, 130, .22);
-      color: #168151;
-      font-size: 18px;
-      font-weight: 900;
-    }
-    .action b { font-size: 14px; }
-    .action b,
-    .action small { display: block; }
-    .action small { color: #5e7369; font-size: 11px; line-height: 1.25; margin-top: 2px; }
-    .grid {
-      display: grid;
-      grid-template-columns: 1.2fr .8fr;
-      gap: 10px;
-    }
-    .panel {
-      border: 1px solid rgba(236,248,241,.11);
-      border-radius: 18px;
-      background: linear-gradient(180deg, rgba(19, 24, 27, .98), rgba(13, 17, 19, .98));
-      overflow: hidden;
-      box-shadow: 0 18px 54px rgba(0, 0, 0, .24);
-      animation: fadeUp .32s ease both;
-    }
-    .profile-card {
-      border: 1px solid rgba(255,255,255,.12);
-      border-radius: 18px;
-      background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.025));
-      padding: 12px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-top: 12px;
-    }
-    .profile-main { min-width: 0; }
-    .avatar {
-      width: 46px;
-      height: 46px;
-      border-radius: 999px;
-      display: grid;
-      place-items: center;
-      background: linear-gradient(145deg, #f7fff9, #dff4e7);
-      color: #168151;
-      font-weight: 900;
-      overflow: hidden;
-      flex: 0 0 auto;
-      animation: softPulse 4.5s ease-in-out infinite;
-    }
-    .avatar img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-    .profile-card strong { display: block; font-size: 14px; }
-    .profile-card span { color: rgba(255,255,255,.72); font-size: 12px; }
-    .profile-id {
-      margin-left: auto;
-      border: 1px solid rgba(255,255,255,.14);
-      border-radius: 999px;
-      padding: 7px 10px;
-      color: rgba(255,255,255,.86);
-      font-size: 12px;
-      white-space: nowrap;
-      background: rgba(255,255,255,.06);
-    }
-    .panel-head {
-      min-height: 46px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 11px 12px;
-      border-bottom: 1px solid var(--line);
-      background: rgba(255,255,255,.025);
-    }
-    .panel-head h2 { font-size: 14px; }
-    .list { display: grid; }
-    .item {
-      min-height: 54px;
-      display: grid;
-      grid-template-columns: 1fr auto;
-      align-items: center;
-      gap: 12px;
-      padding: 9px 12px;
-      border-bottom: 1px solid var(--line);
-    }
-    .item:hover { background: rgba(255, 255, 255, .018); }
-    .item:last-child { border-bottom: 0; }
-    .item-title { font-weight: 700; font-size: 13px; }
-    .item-sub { color: var(--muted); font-size: 11px; margin-top: 3px; }
-    .status {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      color: var(--muted);
-      font-size: 12px;
-      margin-top: 3px;
-    }
-    .amount { font-weight: 800; white-space: nowrap; }
-    .positive { color: #65dda0; }
-    .negative { color: var(--danger); }
-    .affiliate-box {
-      padding: 12px;
-      display: grid;
-      gap: 8px;
-    }
-    .link {
-      border: 1px dashed rgba(101, 221, 160, .42);
-      border-radius: 14px;
-      background: rgba(101, 221, 160, .075);
-      color: var(--text);
-      padding: 9px;
-      font-size: 11px;
-      overflow-wrap: anywhere;
-    }
-    .copy {
-      min-height: 42px;
-      border: 0;
-      border-radius: 14px;
-      background: linear-gradient(135deg, #35c982, #a8e8c4);
-      color: #07110d;
-      font-weight: 850;
-      cursor: pointer;
-    }
-    .work-panel { margin-bottom: 10px; }
-    .is-hidden { display: none; }
-    .work {
-      padding: 12px;
-      display: grid;
-      gap: 10px;
-    }
-    .form-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-    }
-    .field {
-      display: grid;
-      gap: 6px;
-    }
-    .field label {
-      color: var(--muted);
-      font-size: 12px;
-    }
-    .check {
-      align-items: flex-start;
-      color: var(--text);
-      display: flex;
-      gap: 8px;
-      line-height: 1.35;
-    }
-    .check input {
-      margin-top: 2px;
-    }
-    .input, .select {
-      width: 100%;
-      min-height: 40px;
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      background: #0b1012;
-      color: var(--text);
-      padding: 0 12px;
-      outline: none;
-    }
-    .input:focus, .select:focus {
-      border-color: rgba(53, 201, 130, .48);
-      box-shadow: 0 0 0 3px rgba(53, 201, 130, .08);
-    }
-    .submit {
-      min-height: 40px;
-      border: 0;
-      border-radius: 14px;
-      background: linear-gradient(135deg, #35c982, #a8e8c4);
-      color: #07110d;
-      font-weight: 850;
-      cursor: pointer;
-    }
-    .secondary {
-      min-height: 40px;
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      background: var(--panel-2);
-      color: var(--text);
-      font-weight: 750;
-      cursor: pointer;
-    }
-    .result {
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      background: var(--panel-2);
-      padding: 12px;
-      display: grid;
-      gap: 10px;
-    }
-    .api-grid {
-      display: grid;
-      gap: 10px;
-    }
-    .api-card {
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      background: rgba(255,255,255,.025);
-      padding: 12px;
-      display: grid;
-      gap: 8px;
-    }
-    .api-card code {
-      color: #d8ffe9;
-      font-size: 12px;
-      overflow-wrap: anywhere;
-    }
-    .api-card ul {
-      margin: 0;
-      padding-left: 18px;
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.5;
-    }
-    .qr {
-      width: min(220px, 100%);
-      border-radius: var(--radius);
-      background: white;
-      padding: 8px;
-    }
-    .state {
-      min-height: 320px;
-      display: grid;
-      place-items: center;
-      text-align: center;
-      color: var(--muted);
-      padding: 30px;
-    }
-    @media (max-width: 760px) {
-      .shell { padding-left: 12px; padding-right: 12px; }
-      .dashboard { grid-template-columns: 1fr; }
-      .hero-top { display: grid; }
-      .hero-note { justify-items: start; text-align: left; }
-      .hero-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .quick { grid-template-columns: repeat(2, 1fr); }
-      .action { min-height: 72px; }
-      .form-grid { grid-template-columns: 1fr; }
-      .grid { grid-template-columns: 1fr; }
-      .balance { font-size: 34px; }
-      .metric strong { font-size: 14px; }
-    }
-    @media (max-width: 430px) {
-      .hero-grid { grid-template-columns: 1fr; }
-      .quick { grid-template-columns: 1fr; }
-      .profile-card { align-items: flex-start; }
-      .profile-id { font-size: 11px; padding: 6px 8px; }
-    }
+    :root { color-scheme:dark; --bg:#0c1015; --panel:#151b23; --panel-2:#1c2530; --text:#f2f5f8; --muted:#a1adbb; --line:#28323e; --accent:#c5f277; --danger:#ff9a9e; font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--text); min-height:100vh; }
+    button,input,select { font:inherit; } button { cursor:pointer; } button:disabled { opacity:.55; cursor:wait; }
+    button,a,input,select { -webkit-tap-highlight-color:transparent; } :focus-visible { outline:3px solid var(--accent); outline-offset:4px; }
+    button { transition:background .18s,transform .18s; } button:active { transform:scale(.98); } button:hover { filter:brightness(1.08); }
+    h1,h2,p { margin:0; } h1 { font-size:20px; letter-spacing:-.6px; } h2 { font-size:17px; letter-spacing:-.3px; }
+    .shell { width:min(1080px,100%); margin:auto; padding:calc(24px + env(safe-area-inset-top)) 24px calc(36px + env(safe-area-inset-bottom)); }
+    .topbar { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:28px; }
+    .brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:20px; letter-spacing:-.7px; }
+    .brand-mark { display:grid; place-items:center; width:36px; height:36px; border-radius:11px; color:#142008; background:var(--accent); font-size:22px; }
+    .eyebrow { font-size:11px; text-transform:uppercase; letter-spacing:1.6px; color:var(--muted); font-weight:650; }
+    .subtitle,.muted { color:var(--muted); font-size:13px; line-height:1.5; } .subtitle { margin-top:6px; }
+    .pill { display:inline-flex; align-items:center; font-size:11px; color:var(--muted); gap:6px; }
+    .status-dot { display:inline-block; width:6px; height:6px; border-radius:50%; background:#b7ed79; flex-shrink:0; }
+    .dashboard { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:20px; margin:22px 0; }
+    .hero { background:var(--accent); color:#18240d; padding:26px; border-radius:24px; position:relative; overflow:hidden; }
+    .hero-top { display:flex; justify-content:space-between; gap:12px; align-items:center; }
+    .hero .balance-label { color:#41572a; font-size:13px; } .balance { font-size:clamp(32px,5vw,48px); font-weight:650; letter-spacing:-2px; margin-top:10px; font-variant-numeric:tabular-nums; }
+    .hero-note .pill { color:#304b17; border:1px solid #809f52; padding:6px 9px; border-radius:30px; } .hero .status-dot { background:#375917; }
+    .hero-grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; border-top:1px solid #9bbf61; margin-top:28px; padding-top:18px; }
+    .hero .metric { padding:0; background:none; border:0; } .hero .metric span { color:#41572a; } .hero .metric strong { color:#18240d; }
+    .metric { min-width:0; background:var(--panel-2); border:1px solid var(--line); border-radius:14px; padding:16px; }
+    .metric span { font-size:12px; } .metric strong { display:block; font-size:19px; font-weight:650; margin-top:6px; overflow-wrap:anywhere; }
+    .quick { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .action { border:1px solid var(--line); border-radius:18px; padding:16px; text-align:left; background:var(--panel); color:var(--text); min-width:0; min-height:102px; }
+    .action-icon { width:32px; height:32px; display:grid; place-items:center; background:#283624; color:var(--accent); border-radius:10px; font-size:22px; margin-bottom:12px; }
+    .action b { display:block; font-size:14px; font-weight:600; } .action small { display:block; font-size:11px; color:var(--muted); margin-top:4px; line-height:1.4; }
+    .section-label { font-size:13px; color:var(--muted); margin:28px 0 12px; }
+    .profile-card { display:flex; align-items:center; gap:12px; } .profile-main { min-width:0; } .profile-main strong { font-size:18px; font-weight:600; overflow-wrap:anywhere; } .profile-main span { display:block; color:var(--muted); font-size:12px; margin-top:4px; }
+    .avatar { width:44px; height:44px; border-radius:50%; background:var(--panel-2); color:var(--accent); display:grid; place-items:center; flex-shrink:0; overflow:hidden; font-weight:650; } .avatar img { width:100%; height:100%; object-fit:cover; }
+    .panel { background:var(--panel); border:1px solid var(--line); border-radius:20px; overflow:hidden; } .panel-head { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:20px; border-bottom:1px solid var(--line); }
+    .panel-head h2 { font-size:15px; } .text-button { border:0; background:transparent; color:var(--accent); font-size:12px; min-height:44px; padding:8px; }
+    .grid { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:20px; } .list { display:grid; }
+    .item { display:grid; grid-template-columns:38px minmax(0,1fr) auto; align-items:center; gap:12px; padding:17px 20px; border-bottom:1px solid var(--line); } .item:last-child { border-bottom:0; } .item-icon { width:36px; height:36px; display:grid; place-items:center; border-radius:50%; background:#24352a; color:#b7ed79; font-size:20px; } .item-icon.out { color:#e8c9a2; background:#372e26; }
+    .item:not(:has(.item-icon)) { grid-template-columns:minmax(0,1fr) auto; }
+    .item-title { font-size:13px; font-weight:550; } .item-sub,.status { font-size:11px; color:var(--muted); margin-top:5px; line-height:1.5; } .amount { font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; } .positive { color:#c5f277; } .negative { color:var(--text); }
+    .status[data-status="COMPLETO"] { color:#b7ed79; } .status[data-status="PENDENTE"],.status[data-status="AGUARDANDO_APROVACAO"] { color:#f0cf8b; } .status[data-status="FALHA"],.status[data-status="CANCELADO"] { color:var(--danger); }
+    .empty { padding:30px 22px; text-align:center; color:var(--muted); font-size:13px; line-height:1.6; } .empty strong { color:var(--text); display:block; margin-bottom:6px; }
+    .account-note { padding:20px; display:grid; gap:12px; font-size:13px; line-height:1.6; } .account-note strong { color:var(--text); font-weight:550; } .account-note .muted { font-size:12px; }
+    .work-panel { margin-bottom:20px; scroll-margin-top:18px; } .is-hidden { display:none; } .work,.affiliate-box { padding:20px; display:grid; gap:18px; } .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+    .field { display:grid; gap:8px; } .field label { color:var(--muted); font-size:13px; } .input,.select { width:100%; min-height:50px; border:1px solid #3b4859; border-radius:12px; color:var(--text); background:#10161e; padding:12px 14px; } .input::placeholder { color:#93a0b1; } .check { display:flex; align-items:flex-start; gap:10px; font-size:12px; line-height:1.6; color:var(--muted); } .check input { width:18px; height:18px; flex-shrink:0; accent-color:var(--accent); }
+    .submit,.copy,.secondary { min-height:48px; border-radius:12px; padding:12px 16px; font-size:14px; font-weight:650; } .submit,.copy { background:var(--accent); color:#18240d; border:0; } .secondary { background:var(--panel-2); color:var(--text); border:1px solid var(--line); }
+    .result,.api-card { display:grid; gap:12px; padding:18px; background:var(--panel-2); border-radius:14px; border:1px solid var(--line); font-size:13px; overflow-wrap:anywhere; } .api-grid { display:grid; gap:16px; } .api-card ul { padding-left:18px; color:var(--muted); line-height:1.7; } .api-card code { overflow-wrap:anywhere; }
+    .link { padding:14px; background:#10161e; border:1px dashed #4b5e3c; border-radius:12px; font-size:12px; overflow-wrap:anywhere; } .qr { width:min(220px,100%); background:white; padding:10px; border-radius:12px; }
+    .state { min-height:60vh; display:grid; place-items:center; text-align:center; padding:24px; color:var(--muted); } .state h1 { color:var(--text); margin-bottom:12px; } .state button { margin-top:20px; }
+    .skeleton { width:100%; display:grid; gap:16px; text-align:left; } .skeleton-block { height:180px; background:var(--panel); border-radius:24px; animation:breathe 1.4s ease-in-out infinite alternate; } @keyframes breathe { to { opacity:.45; } }
+    @media(max-width:760px) { .shell { padding:calc(18px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom)); } .topbar { margin-bottom:26px; } .dashboard,.grid { grid-template-columns:1fr; gap:16px; } .hero { padding:23px; } .balance { font-size:40px; } .quick { grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; } .action { display:flex; align-items:center; flex-direction:column; text-align:center; padding:12px 3px; border:0; background:transparent; min-height:82px; } .action-icon { width:46px; height:46px; margin-bottom:9px; border-radius:16px; } .action small { display:none; } .action b { font-size:12px; } .form-grid { grid-template-columns:1fr; } .hero-grid { gap:12px; } .panel-head,.item { padding-left:16px; padding-right:16px; } }
+    @media(max-width:360px) { .shell { padding-left:12px; padding-right:12px; } .hero { padding:18px; } .balance { font-size:34px; } .pill { font-size:10px; } .item { gap:8px; grid-template-columns:30px minmax(0,1fr) auto; } .amount { font-size:12px; } }
+    @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; } }
   </style>
 </head>
 <body>
   <main class="shell">
-    <section id="app" class="state">Carregando sua conta...</section>
+    <header class="topbar"><div class="brand"><span class="brand-mark" aria-hidden="true">↗</span>TerrorPay</div><span class="eyebrow">Sua conta digital</span></header>
+    <section id="app" class="state" aria-live="polite">Carregando sua conta...</section>
   </main>
   <script>
     const tg = window.Telegram?.WebApp;
@@ -689,16 +307,35 @@ function miniAppHtml(): string {
       if (panel) {
         panel.classList.remove("is-hidden");
         panel.innerHTML = html;
+        const heading = panel.querySelector(".panel-head");
+        if (heading) {
+          const close = document.createElement("button");
+          close.type = "button";
+          close.className = "text-button";
+          close.textContent = "Fechar ×";
+          close.setAttribute("aria-label", "Fechar painel e voltar à conta");
+          close.addEventListener("click", () => {
+            panel.classList.add("is-hidden");
+            document.querySelector(".action")?.focus();
+          });
+          heading.appendChild(close);
+        }
       }
-      panel?.scrollIntoView({ behavior: "smooth", block: "start" });
+      panel?.focus({ preventScroll: true });
+      panel?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      panel?.querySelectorAll(".field").forEach((field, index) => {
+        const input = field.querySelector("input,select");
+        const label = field.querySelector("label");
+        if (input && label) { input.id ||= "field-" + index; label.htmlFor = input.id; }
+      });
     }
 
     function itemHtml(item, kind) {
       const isDeposit = kind === "deposit";
       const amount = Number(item.amount ?? 0);
       return '<div class="item">' +
-        '<div><div class="item-title">' + escapeHtml(isDeposit ? "Deposito PIX" : "Saque PIX") + '</div>' +
-        '<div class="status"><span class="status-dot"></span>' + escapeHtml(item.statusLabel) + ' · ' + date.format(new Date(item.createdAt)) + '</div></div>' +
+        '<span class="item-icon ' + (isDeposit ? '' : 'out') + '" aria-hidden="true">' + (isDeposit ? '↓' : '↗') + '</span><div><div class="item-title">' + escapeHtml(isDeposit ? "Depósito PIX" : "Saque PIX") + '</div>' +
+        '<div class="status" data-status="' + escapeHtml(item.status) + '">' + escapeHtml(item.statusLabel) + ' · ' + date.format(new Date(item.createdAt)) + '</div></div>' +
         '<div class="amount ' + (isDeposit ? "positive" : "negative") + '">' + (isDeposit ? "+" : "-") + money.format(amount) + '</div>' +
       '</div>';
     }
@@ -722,33 +359,25 @@ function miniAppHtml(): string {
         : '<div class="avatar">' + escapeHtml(initials(profileName)) + '</div>';
 
       root.className = "";
+      const recent = [...data.deposits.map((item) => ({ ...item, kind: "deposit" })), ...data.withdraws.map((item) => ({ ...item, kind: "withdraw" }))]
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5);
       root.innerHTML =
-        '<section class="dashboard">' +
-          '<div class="hero">' +
-            '<div class="hero-top">' +
-              '<div><p class="balance-label">Saldo disponivel</p><div class="balance">' + money.format(data.balance) + '</div></div>' +
-              '<div class="hero-note"><span class="pill"><span class="status-dot"></span>Conta ativa</span><p class="subtitle">PIX, saques e afiliados em tempo real</p></div>' +
-            '</div>' +
-            '<div class="profile-card">' +
-              avatar +
-              '<div class="profile-main"><strong>' + escapeHtml(profileName) + '</strong><span>' + escapeHtml(profileHandle) + '</span></div>' +
-              '<div class="profile-id">ID ' + escapeHtml(data.user.telegramId) + '</div>' +
-            '</div>' +
-            '<div class="hero-grid">' +
-              '<div class="metric"><span class="muted">Taxa</span><strong>' + escapeHtml(data.summary.feeDisplay) + '</strong></div>' +
-              '<div class="metric"><span class="muted">Depositos</span><strong>' + money.format(data.totals.deposits) + '</strong></div>' +
-              '<div class="metric"><span class="muted">Afiliados</span><strong>' + money.format(data.affiliate.totalCommission) + '</strong></div>' +
-            '</div>' +
-          '</div>' +
-          '<div class="quick">' +
-            '<button class="action" data-action="deposit"><span class="action-icon">+</span><span><b>Depositar</b><small>Gerar QR Code PIX</small></span></button>' +
-            '<button class="action" data-action="withdraw"><span class="action-icon">↗</span><span><b>Sacar</b><small>Enviar para chave PIX</small></span></button>' +
-            '<button class="action" data-action="extract"><span class="action-icon">≡</span><span><b>Extrato</b><small>Últimos movimentos</small></span></button>' +
-            '<button class="action" data-action="affiliates"><span class="action-icon">%</span><span><b>Afiliados</b><small>Comissões e link</small></span></button>' +
-            '<button class="action" data-action="api"><span class="action-icon">{}</span><span><b>API</b><small>Integração externa</small></span></button>' +
-          '</div>' +
+        '<div class="profile-card">' + avatar + '<div class="profile-main"><strong>Olá, ' + escapeHtml(profileName) + '</strong><span>Bom ter você por aqui.</span></div></div>' +
+        '<section class="dashboard" aria-label="Sua conta">' +
+          '<div class="hero"><div class="hero-top"><p class="balance-label">Saldo disponível</p><div class="hero-note"><span class="pill"><span class="status-dot"></span>Minha conta</span></div></div>' +
+          '<div class="balance">' + money.format(data.balance) + '</div>' +
+          '<div class="hero-grid"><div class="metric"><span>Entradas recentes</span><strong>' + money.format(data.totals.deposits) + '</strong></div><div class="metric"><span>Saídas recentes</span><strong>' + money.format(data.totals.withdraws) + '</strong></div></div></div>' +
+          '<nav class="quick" aria-label="Ações da conta">' +
+            '<button class="action" data-action="deposit"><span class="action-icon" aria-hidden="true">↓</span><span><b>Depositar</b><small>Receba por PIX</small></span></button>' +
+            '<button class="action" data-action="withdraw"><span class="action-icon" aria-hidden="true">↗</span><span><b>Sacar</b><small>Envie para sua chave</small></span></button>' +
+            '<button class="action" data-action="extract"><span class="action-icon" aria-hidden="true">≡</span><span><b>Extrato</b><small>Seus movimentos</small></span></button>' +
+            '<button class="action" data-action="affiliates"><span class="action-icon" aria-hidden="true">♧</span><span><b>Afiliados</b><small>Suas indicações</small></span></button>' +
+          '</nav>' +
         '</section>' +
-        '<section class="panel work-panel is-hidden" id="workPanel"></section>';
+        '<section class="panel work-panel is-hidden" id="workPanel" tabindex="-1"></section>' +
+        '<div class="grid"><section class="panel"><div class="panel-head"><h2>Últimas movimentações</h2><button class="text-button" data-action="extract">Ver extrato ↗</button></div><div class="list">' +
+          (recent.length ? recent.map((item) => itemHtml(item, item.kind)).join("") : '<div class="empty"><strong>Seu primeiro PIX começa aqui</strong>Deposite para começar a movimentar sua conta.<br><button class="text-button" data-action="deposit">Fazer um depósito ↗</button></div>') +
+        '</div></section><aside class="panel"><div class="panel-head"><h2>Detalhes da conta</h2></div><div class="account-note"><span class="eyebrow">Taxa por transação</span><strong>' + escapeHtml(data.summary.feeDisplay) + '</strong><p class="muted">Confira o valor da operação antes de continuar.</p><span class="muted">ID Telegram · ' + escapeHtml(data.user.telegramId) + '</span><button class="secondary" data-action="api">Integração API ↗</button></div></aside></div>';
 
       document.querySelectorAll("[data-action]").forEach((button) => {
         button.addEventListener("click", () => openAction(button.dataset.action));
@@ -774,6 +403,9 @@ function miniAppHtml(): string {
       );
       document.getElementById("depositForm").addEventListener("submit", async (event) => {
         event.preventDefault();
+        const submitButton = event.currentTarget.querySelector('[type="submit"]');
+        if (submitButton.disabled) return;
+        submitButton.disabled = true;
         const resultBox = document.getElementById("operationResult");
         const amount = Number(new FormData(event.currentTarget).get("amount").toString().replace(",", "."));
         resultBox.innerHTML = '<div class="result"><span class="muted">Gerando PIX...</span></div>';
@@ -798,6 +430,8 @@ function miniAppHtml(): string {
           });
         } catch (error) {
           resultBox.innerHTML = '<div class="result"><strong>Falha ao gerar PIX</strong><span class="muted">' + escapeHtml(error.message) + '</span></div>';
+        } finally {
+          submitButton.disabled = false;
         }
       });
     }
@@ -840,6 +474,9 @@ function miniAppHtml(): string {
       document.getElementById("withdrawForm").addEventListener("submit", async (event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
+        const submitButton = event.currentTarget.querySelector('[type="submit"]');
+        if (submitButton.disabled) return;
+        submitButton.disabled = true;
         const resultBox = document.getElementById("operationResult");
         resultBox.innerHTML = '<div class="result"><span class="muted">Enviando solicitação...</span></div>';
         try {
@@ -864,18 +501,21 @@ function miniAppHtml(): string {
               (withdraw.savedPixKey ? '<span>Chave PIX salva para próximos saques.</span>' : '') +
             '</div>';
           currentData = await apiFetch("/app/api/me").catch(() => currentData);
+          document.querySelector(".balance").textContent = money.format(currentData.balance);
         } catch (error) {
           resultBox.innerHTML = '<div class="result"><strong>Falha no saque</strong><span class="muted">' + escapeHtml(error.message) + '</span></div>';
+        } finally {
+          submitButton.disabled = false;
         }
       });
     }
 
     function openExtract() {
-      const deposits = currentData.deposits.map((item) => itemHtml(item, "deposit")).join("");
-      const withdraws = currentData.withdraws.map((item) => itemHtml(item, "withdraw")).join("");
+      const movements = [...currentData.deposits.map((item) => ({ ...item, kind: "deposit" })), ...currentData.withdraws.map((item) => ({ ...item, kind: "withdraw" }))]
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
       setWorkPanel(
-        '<div class="panel-head"><h2>Extrato</h2><span class="muted">Recentes</span></div>' +
-        '<div class="list">' + (deposits || withdraws ? deposits + withdraws : '<div class="item"><div><div class="item-title">Sem movimentações</div><div class="item-sub">Nenhuma transação encontrada.</div></div></div>') + '</div>'
+        '<div class="panel-head"><h2>Extrato</h2><span class="muted">Movimentações recentes</span></div>' +
+        '<div class="list">' + (movements.length ? movements.map((item) => itemHtml(item, item.kind)).join("") : '<div class="empty"><strong>Nenhuma movimentação ainda</strong>Seus depósitos e saques aparecerão aqui.</div>') + '</div>'
       );
     }
 
@@ -938,12 +578,13 @@ function miniAppHtml(): string {
       try {
         if (showLoading) {
           root.className = "state";
-          root.textContent = "Carregando sua conta...";
+          root.innerHTML = '<div class="skeleton"><p>Carregando sua conta…</p><div class="skeleton-block"></div><div class="skeleton-block"></div></div>';
         }
         render(await apiFetch("/app/api/me"));
       } catch (error) {
         root.className = "state";
-        root.innerHTML = "<div><h1>Acesso indisponivel</h1><p class='subtitle'>" + escapeHtml(error.message) + "</p></div>";
+        root.innerHTML = "<div><h1>Não foi possível abrir sua conta</h1><p class='subtitle'>" + escapeHtml(error.message) + "</p><button class='secondary' id='retry'>Tentar novamente</button><p class='subtitle'>Se o acesso expirou, reabra pelo bot no Telegram.</p></div>";
+        document.getElementById("retry").addEventListener("click", () => boot());
       }
     }
 
