@@ -709,6 +709,9 @@ function miniAppHtml() {
 </html>`;
 }
 function registerMiniAppRoutes(app) {
+    app.get("/", (_req, res) => {
+        res.redirect(302, "/app");
+    });
     app.get("/app", (_req, res) => {
         res.type("html").send(miniAppHtml());
     });

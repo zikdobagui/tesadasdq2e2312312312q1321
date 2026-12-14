@@ -754,6 +754,10 @@ function miniAppHtml(): string {
 }
 
 export function registerMiniAppRoutes(app: Express): void {
+  app.get("/", (_req, res) => {
+    res.redirect(302, "/app");
+  });
+
   app.get("/app", (_req, res) => {
     res.type("html").send(miniAppHtml());
   });
