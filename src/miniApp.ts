@@ -271,6 +271,54 @@ function miniAppHtml(): string {
     const localId = params.get("telegram_id");
     const authQuery = localId ? "?telegram_id=" + encodeURIComponent(localId) : "";
     let currentData = null;
+    let homeScreenStatus = "unknown";
+
+    function supportsHomeScreen() {
+      return Boolean(tg?.initData && typeof tg.addToHomeScreen === "function"
+        && typeof tg.isVersionAtLeast === "function" && tg.isVersionAtLeast("8.0"));
+    }
+
+    function updateHomeScreen(status) {
+      homeScreenStatus = status;
+      const button = document.getElementById("homeScreenButton");
+      const hint = document.getElementById("homeScreenHint");
+      if (!button || !hint) return;
+      button.disabled = status === "added";
+      button.textContent = status === "added" ? "Atalho já adicionado ✓" : "Adicionar à tela inicial";
+      hint.textContent = status === "added"
+        ? "Abra a TerrorPay pelo ícone na tela inicial do celular."
+        : status === "unsupported" || !supportsHomeScreen()
+          ? "Para criar o atalho, abra pelo Telegram atualizado em um celular compatível."
+          : "Acesse sua conta direto pela tela inicial do celular.";
+    }
+
+    function checkHomeScreen() {
+      updateHomeScreen(homeScreenStatus);
+      if (supportsHomeScreen() && typeof tg.checkHomeScreenStatus === "function") {
+        try { tg.checkHomeScreenStatus(updateHomeScreen); } catch { updateHomeScreen("unknown"); }
+      }
+    }
+
+    function addHomeScreen() {
+      if (homeScreenStatus === "added") return;
+      if (!supportsHomeScreen() || homeScreenStatus === "unsupported") {
+        notify("Abra este mini app pelo Telegram atualizado no celular. Se o aparelho for compatível, você poderá adicionar o atalho à tela inicial.");
+        return;
+      }
+      try {
+        tg.addToHomeScreen();
+        // Only the native success event confirms installation; the user may cancel.
+        const hint = document.getElementById("homeScreenHint");
+        if (hint) hint.textContent = "Confirme a criação do atalho na janela do Telegram. Se ela não aparecer, confira a tela inicial do celular.";
+      } catch {
+        notify("Não foi possível abrir a opção de atalho. Tente novamente pelo Telegram atualizado no celular.");
+      }
+    }
+
+    if (supportsHomeScreen() && typeof tg.onEvent === "function") {
+      tg.onEvent("homeScreenAdded", () => updateHomeScreen("added"));
+      tg.onEvent("activated", checkHomeScreen);
+    }
 
     function escapeHtml(value) {
       return String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -377,14 +425,16 @@ function miniAppHtml(): string {
         '<section class="panel work-panel is-hidden" id="workPanel" tabindex="-1"></section>' +
         '<div class="grid"><section class="panel"><div class="panel-head"><h2>Últimas movimentações</h2><button class="text-button" data-action="extract">Ver extrato ↗</button></div><div class="list">' +
           (recent.length ? recent.map((item) => itemHtml(item, item.kind)).join("") : '<div class="empty"><strong>Seu primeiro PIX começa aqui</strong>Deposite para começar a movimentar sua conta.<br><button class="text-button" data-action="deposit">Fazer um depósito ↗</button></div>') +
-        '</div></section><aside class="panel"><div class="panel-head"><h2>Detalhes da conta</h2></div><div class="account-note"><span class="eyebrow">Taxa por transação</span><strong>' + escapeHtml(data.summary.feeDisplay) + '</strong><p class="muted">Confira o valor da operação antes de continuar.</p><span class="muted">ID Telegram · ' + escapeHtml(data.user.telegramId) + '</span><button class="secondary" data-action="api">Integração API ↗</button></div></aside></div>';
+        '</div></section><aside class="panel"><div class="panel-head"><h2>Detalhes da conta</h2></div><div class="account-note"><span class="eyebrow">Taxa por transação</span><strong>' + escapeHtml(data.summary.feeDisplay) + '</strong><p class="muted">Confira o valor da operação antes de continuar.</p><span class="muted">ID Telegram · ' + escapeHtml(data.user.telegramId) + '</span><button class="secondary" id="homeScreenButton" data-action="home-screen">Adicionar à tela inicial</button><p class="muted" id="homeScreenHint" role="status">Acesse sua conta direto pela tela inicial do celular.</p><button class="secondary" data-action="api">Integração API ↗</button></div></aside></div>';
 
       document.querySelectorAll("[data-action]").forEach((button) => {
         button.addEventListener("click", () => openAction(button.dataset.action));
       });
+      checkHomeScreen();
     }
 
     function openAction(action) {
+      if (action === "home-screen") return addHomeScreen();
       if (action === "deposit") return openDeposit();
       if (action === "withdraw") return openWithdraw();
       if (action === "extract") return openExtract();
